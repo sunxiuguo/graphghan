@@ -2,6 +2,7 @@
 
 usage: python3 result.py refused <prose.json>   prints why and exits 0 when Apple turned a request away
        python3 result.py check <prose.json>     compares the output with the two rows of the check page
+       python3 result.py scorable <prose.json>  prints the document with only the rows score.py accepts
 """
 
 import json
@@ -22,10 +23,28 @@ def errors(doc: dict) -> list[str]:
     return rows + [n for n in doc.get("uncertain", []) if "of the front matter:" in n]
 
 
+def scorable(row: dict) -> bool:
+    """A row the importer's own checks (graphghan.prose.check_prose) would let through."""
+    return (
+        not row.get("error")
+        and row.get("row", 0) >= 1
+        and bool(row.get("runs"))
+        and all(re.fullmatch(r"[A-Za-z]{1,3}", str(code)) and n >= 1 for code, n in row["runs"])
+    )
+
+
 def main() -> None:
     what, path = sys.argv[1], sys.argv[2]
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
+    if what == "scorable":
+        rows = doc.get("written_rows", [])
+        keep = [r for r in rows if scorable(r)]
+        if len(keep) < len(rows):
+            print(f"{len(rows) - len(keep)} of {len(rows)} rows could not be scored", file=sys.stderr)
+        # Only what is scored: a flaw in the key the model read is not a reason to score nothing.
+        json.dump({"schema": doc.get("schema"), "written_rows": keep}, sys.stdout)
+        return
     failed = errors(doc)
     if what == "refused":
         hit = next((e for e in failed if REFUSED.search(e)), None)

@@ -116,6 +116,9 @@ fetch() {
 read_one() { # id, input
     local id="$1" input="$2" part="$OUT/$1.part" started why
     if [ -s "$OUT/$id.json" ]; then echo "have  $id" >&2; return 0; fi
+    # Built and checked only once something is missing, so a finished run can print its scores again
+    # without asking Apple for anything, even on a day the limit is used up.
+    if [ -z "$CHECKED" ]; then ensure_built; check; CHECKED=yes; fi
     started="$(date +%s)"
     if ! "$BIN" "$input" --model cloud --batch "$BATCH" --out "$part" </dev/null 2> "$OUT/$id.log"; then
         cat "$OUT/$id.log" >&2
@@ -126,8 +129,8 @@ read_one() { # id, input
         rm -f "$part"
         die "Apple turned $id away: $why. What is read so far is kept; run the same command again later."
     fi
+    echo "$(( $(date +%s) - started ))" > "$OUT/$id.seconds"  # one a pattern: a reread replaces it
     mv "$part" "$OUT/$id.json"
-    printf '%s\t%s\n' "$id" "$(( $(date +%s) - started ))" >> "$OUT/seconds.tsv"
     echo "read  $id" >&2
 }
 
@@ -140,8 +143,7 @@ measure() {
     OUT="$work/cloud-$BATCH"
     mkdir -p "$OUT"
     ln -sfn ../truth "$OUT/truth"  # table.py looks for the truth beside the results
-    ensure_built
-    check
+    CHECKED=""
     for dir in "$work"/*/; do
         id="$(basename "$dir")"
         [ -s "$dir/p01.txt" ] || continue
@@ -151,8 +153,11 @@ measure() {
     cd "$ROOT"
     uv run python "$BREADTH/table.py" "$OUT" | tee "$OUT/table.md"
     awk -F'|' '$4 + 0 > 0 { rows += $4; exact += $5 } END { printf "\nBreadth: %d of %d rows exact\n", exact, rows }' "$OUT/table.md"
-    uv run python "$IOS/Packages/ProseReader/Scripts/score.py" "$OUT/craigh.json" craigh | sed -n 1p
-    awk -F'\t' '{ s += $2 } END { printf "Reading time: %d s over %d patterns\n", s, NR }' "$OUT/seconds.tsv"
+    # score.py holds its input to the importer's rules, which refuse a row the reader failed on. Here
+    # such a row is a missing one, so it is left out of the copy that is scored, and counted.
+    python3 "$HERE/result.py" scorable "$OUT/craigh.json" > "$OUT/craigh.scored"
+    uv run python "$IOS/Packages/ProseReader/Scripts/score.py" "$OUT/craigh.scored" craigh | sed -n 1p
+    cat "$OUT"/*.seconds | awk '{ s += $1 } END { printf "Reading time: %d s over %d patterns\n", s, NR }'
 }
 
 case "${1:-}" in

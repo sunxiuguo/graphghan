@@ -445,8 +445,10 @@ the ones the app can count on.
 
 Update, 2026-12-26: Apple assigned the entitlement to the team on 2026-12-13.
 `ios/Scripts/cloud-reader.sh` wraps the tool in a signed Mac app that can carry it and scores the
-cloud model on the breadth set below; how to run it is in `ios/docs/cloud-reader.md`. Until that
-has been run there is still no cloud number (#200).
+cloud model on Craigh na Dun and on the 19 breadth patterns below that can be fetched, not the
+Spotted Horse blanket or the two Ravelry PDFs. The on-device model reads 703 of the 789 rows in
+those 19 (§9.2), so that is the number to compare with, not 815 of 903. How to run it is in
+`ios/docs/cloud-reader.md`; until it has run there is no cloud number (#200).
 
 ### 9.1 Breadth: twenty-two more patterns
 

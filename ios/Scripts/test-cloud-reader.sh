@@ -14,7 +14,7 @@ mkdir "$TMP/bin"
 cat > "$TMP/bin/uv" <<'STUB'
 #!/bin/bash
 shift 2
-case "$*" in *" craigh") echo "craigh: truth 184 rows; exact 184"; echo "more"; exit 0 ;; esac
+case "$*" in *" craigh") cp "$2" "$STUB_DIR/scored"; echo "craigh: truth 184 rows; exact 184"; echo "more"; exit 0 ;; esac
 exec python3 "$@"
 STUB
 # The reader: logs the pattern it was asked for and answers with $STUB_DIR/<name>.json, if there is one.
@@ -74,6 +74,30 @@ grep -q 'Breadth: 4 of 4 rows exact' <<<"$out" || fail "wrong total: $out"
 grep -q 'craigh: truth 184' <<<"$out" || fail "Craigh na Dun was not scored: $out"
 [ "$(cat "$W/tc-daisy.json")" = "on-device" ] || fail "the on-device result was overwritten"
 pass "a second run reads only what is missing, totals the table and leaves on-device results alone"
+
+# A finished run is scored again without a request, not even the check's.
+: > "$STUB_DIR/asked"
+rm "$STUB_DIR/page.json"
+out="$(run measure "$W")" || fail "a finished run should score without the model: $out"
+[ ! -s "$STUB_DIR/asked" ] || fail "a finished run asked the model for $(cat "$STUB_DIR/asked")"
+answer page "$GOOD"
+pass "a finished run is scored again without asking the model"
+
+# Read again after its result is deleted, a pattern is still timed once.
+rm "$W/cloud-page/tc-daisy.json"
+out="$(run measure "$W")" || fail "a reread should work: $out"
+grep -q 'over 3 patterns' <<<"$out" || fail "a reread pattern was counted twice: $out"
+pass "a pattern read again replaces its time"
+
+# Craigh na Dun's scorer refuses a document with a failed row, so it must not be handed one.
+rm "$W/cloud-page/craigh.json"
+answer craigh-na-dun-final-sc.pdf '{"schema":"graphghan-import/1","palette":[{"code":"?"}],"written_rows":[{"row":0,"runs":[],"error":"exceededContextWindowSize"},{"row":2,"runs":[["A",189]]}]}'
+out="$(run measure "$W")" || fail "a failed row should not stop the scoring: $out"
+grep -q '1 of 2 rows could not be scored' <<<"$out" || fail "the dropped row was not reported: $out"
+[ "$(python3 -c 'import json,sys; print([r["row"] for r in json.load(open(sys.argv[1]))["written_rows"]])' "$STUB_DIR/scored")" = "[2]" ] \
+    || fail "the scorer was handed the failed row"
+answer craigh-na-dun-final-sc.pdf "$GOOD"
+pass "a row the reader failed on is counted as missing, not fatal"
 
 # An error that is the pattern's own is a score, not a reason to stop.
 W2="$TMP/work2"
