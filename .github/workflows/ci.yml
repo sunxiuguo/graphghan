@@ -96,6 +96,10 @@ jobs:
       - name: Script tests
         working-directory: ios
         run: mise run script-test
+      # Compiles the Mac measuring tool's project unsigned. This Xcode has no cloud model, so it
+      # proves the project and the on-device path, not a cloud answer (docs/cloud-reader.md).
+      - name: Build the cloud reader (unsigned)
+        run: ios/Scripts/cloud-reader.sh build --unsigned
       - name: Verify the simulator is available
         working-directory: ios
         env:

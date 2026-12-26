@@ -443,6 +443,11 @@ Apple's eligibility form (https://developer.apple.com/contact/request/private-cl
 Until that grant exists there is no cloud number to measure, and the on-device figures above are
 the ones the app can count on.
 
+Update, 2026-12-26: Apple assigned the entitlement to the team on 2026-12-13.
+`ios/Scripts/cloud-reader.sh` wraps the tool in a signed Mac app that can carry it and scores the
+cloud model on the breadth set below; how to run it is in `ios/docs/cloud-reader.md`. Until that
+has been run there is still no cloud number (#200).
+
 ### 9.1 Breadth: twenty-two more patterns
 
 Two patterns say little about a reader, so the same evening the Swift reader ran, unchanged,

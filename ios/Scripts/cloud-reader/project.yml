@@ -1,0 +1,49 @@
+# CloudReader.app: the `prosereader` command-line tool in an app bundle, so that it can carry the
+# provisioning profile Private Cloud Compute needs (a bare SwiftPM binary cannot). A Mac-only
+# measuring tool for #200, never shipped: it has its own bundle id, so nothing here touches the
+# iPhone app's App ID or its release profiles. ../cloud-reader.sh generates, builds and runs it.
+#
+# It lives under Scripts/ rather than Packages/ because Scripts/should-ship.sh does not count
+# Scripts/ as app code: a change here must not send testers a build.
+name: CloudReader
+options:
+  # 26, the ProseReader package's own floor, so CI's Xcode can compile it. The cloud model itself
+  # needs macOS 27 and Xcode 27, which cloud-reader.sh checks.
+  deploymentTarget:
+    macOS: "26.0"
+packages:
+  ProseReader:
+    path: ../../Packages/ProseReader
+targets:
+  CloudReader:
+    type: application
+    platform: macOS
+    sources:
+      - path: ../../Packages/ProseReader/Sources/prosereader/main.swift
+    dependencies:
+      - package: ProseReader
+        product: ProseReaderKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tylervick.graphghan.cloudreader
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: 1
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: YES
+        CODE_SIGN_ENTITLEMENTS: CloudReader.entitlements
+        # At target scope: XcodeGen's macOS preset sets an ad hoc identity here, which no
+        # provisioning profile matches.
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: 352UZEKYPP
+        ENABLE_HARDENED_RUNTIME: YES
+        # One self-contained executable; it is run by path from a terminal, not by Xcode.
+        ENABLE_DEBUG_DYLIB: NO
+schemes:
+  CloudReader:
+    build:
+      targets:
+        CloudReader: all
+    run:
+      config: Debug

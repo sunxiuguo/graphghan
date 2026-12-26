@@ -8,6 +8,7 @@ site/dist/
 .worktrees/
 
 ios/*.xcodeproj
+ios/Scripts/cloud-reader/*.xcodeproj
 ios/Graphghan/Info.plist
 ios/Graphghan/Graphghan.entitlements
 ios/GraphghanWidgets/Info.plist
