@@ -84,6 +84,22 @@ import Testing
         #expect(WorkEngine.stride(step, for: Self.craigh.pass(at: 42)!.runs[10]) == (step == .wholeRun ? 117 : step.rawValue))
     }
 
+    /// #140: what the button shows is what the tap counts, all the way to the fill's last stitch.
+    @Test(arguments: CountStep.allCases) func tapCountIsWhatEachTapCounts(_ step: CountStep) {
+        let run = Self.craigh.pass(at: 42)!.runs[10]
+        var cursor = Self.fill
+        var counted = 0
+        while cursor.run == 10 {
+            let tap = WorkEngine.tapCount(step, from: cursor.stitch, in: run)
+            counted += tap
+            cursor = WorkEngine.apply(.advance, to: cursor, in: Self.craigh, step: step)!.cursor
+            #expect(cursor == (counted < run.count ? Cursor(row: 42, run: 10, stitch: counted) : Cursor(row: 42, run: 11)))
+        }
+        #expect(counted == 117)
+        // a step chosen part-way through a fill counts from where the cursor is
+        #expect(WorkEngine.tapCount(.twenty, from: 110, in: run) == 7 && WorkEngine.tapCount(.twenty, from: 95, in: run) == 20)
+    }
+
     @Test func backIntoAFillLandsOnItsLastStep() {
         #expect(WorkEngine.apply(.back, to: Cursor(row: 42, run: 11), in: Self.craigh, step: .ten)?.cursor == Cursor(row: 42, run: 10, stitch: 110))
         #expect(WorkEngine.apply(.back, to: Cursor(row: 42, run: 11), in: Self.craigh, step: .wholeRun)?.cursor == Cursor(row: 42, run: 10))

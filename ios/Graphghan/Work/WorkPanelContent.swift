@@ -84,12 +84,14 @@ struct WorkPanelContent: Equatable {
         switch segment?.kind {
         case .fill:
             // This is the fill segment, so `WorkEngine.isCounting` is true by construction here.
-            let capsule = step == .wholeRun ? "checkmark" : "+\(WorkEngine.stride(step, for: run))"
+            // What this tap counts, not the chosen step: the last tap of a fill has less left (#140).
+            let tap = WorkEngine.tapCount(step, from: cursor.stitch, in: run)
+            let capsule = step == .wholeRun ? "checkmark" : "+\(tap)"
             let below = sequence.pass(at: cursor.row - 1)
             let landmark = Segments.landmark(for: run, direction: pass.direction, below: below).map { landmarkText($0, chart: chart) }
-            // The fixed steps are spelled out, so VoiceOver says "next ten" rather than "next 10";
-            // the whole-run step counts down a remainder, which is a number, not a word.
-            let nextWord = step == .wholeRun ? "next \(run.count - cursor.stitch)" : "next \(step.spelled)"
+            // Spelled out up to twenty, so VoiceOver says "next ten" rather than "next 10"; only the
+            // whole-run step can have more than that left.
+            let nextWord = "next \(WorkIntentDialog.spelled(tap))"
             let action = ["\(cursor.stitch) of \(run.count)", noun.isEmpty ? nil : noun, "in \(e.name), \(nextWord)"].compactMap { $0 }.joined(separator: " ")
             return WorkPanelContent(kind: .fill, hex: e.hex, count: cursor.stitch, total: run.count, badge: stitch?.code, code: e.code, name: e.name,
                                     segmentLabel: nil, bandLabel: nil, parts: [], repetitions: nil, landmark: landmark, onDeck: onDeck, spokenValue: nil,
@@ -155,19 +157,5 @@ struct WorkPanelContent: Equatable {
         }
         if boundary.countsAsStitch { title += " (counts as a st)" }
         return title
-    }
-}
-
-extension CountStep {
-    /// The step as a word, for the spoken action label ("next ten"). `wholeRun` has no fixed size,
-    /// so it names the remainder instead and never asks for this.
-    var spelled: String {
-        switch self {
-        case .one: "one"
-        case .five: "five"
-        case .ten: "ten"
-        case .twenty: "twenty"
-        case .wholeRun: ""
-        }
     }
 }

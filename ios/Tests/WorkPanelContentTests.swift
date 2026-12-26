@@ -74,6 +74,20 @@ import GraphghanCore
         #expect(Self.make(Cursor(row: 42, run: 10), step: .five).capsule == "+5")
     }
 
+    /// #140: with less than a step left, the button and its spoken label say what is left.
+    @Test func theLastTapOfAFillShowsWhatIsLeft() {
+        let last = Self.make(Cursor(row: 42, run: 10, stitch: 110))   // 7 of 117 left
+        #expect(last.capsule == "+7" && last.actionLabel == "110 of 117 single crochet in Cream, next seven")
+        let twenty = Self.make(Cursor(row: 42, run: 10, stitch: 100), step: .twenty)
+        #expect(twenty.capsule == "+17" && twenty.actionLabel == "100 of 117 single crochet in Cream, next seventeen")
+        // exactly a step left is still the step
+        #expect(Self.make(Cursor(row: 42, run: 10, stitch: 107)).capsule == "+10")
+        #expect(Self.make(Cursor(row: 42, run: 10, stitch: 116), step: .one).capsule == "+1")
+        // one tap per run keeps its checkmark and speaks the remainder
+        let whole = Self.make(Cursor(row: 42, run: 10, stitch: 40), step: .wholeRun)
+        #expect(whole.capsule == "checkmark" && whole.actionLabel == "40 of 117 single crochet in Cream, next 77")
+    }
+
     /// Explicit passes that state neither side nor direction, so the turn has no facing to report.
     static let silentPasses: Chart = {
         let passes = try! JSONDecoder().decode(JSONValue.self, from: Data(#"""

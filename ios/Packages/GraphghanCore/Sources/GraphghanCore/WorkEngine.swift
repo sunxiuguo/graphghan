@@ -53,6 +53,13 @@ public enum WorkEngine {
         step == .wholeRun ? run.count : step.rawValue
     }
 
+    /// Cells the next tap counts from `stitch` cells into `run`: the stride, or what is left of the
+    /// run when that is less (#140). `apply` moves by this and the Work screen's button shows it,
+    /// so the two cannot disagree.
+    public static func tapCount(_ step: CountStep, from stitch: Int, in run: Run) -> Int {
+        min(stride(step, for: run), run.count - stitch)
+    }
+
     /// The cursor Back lands on when it re-enters `runIndex` of `pass` from the run after it: the
     /// fill's last step boundary, so advance and back walk the same stitches; stitch 0 elsewhere.
     private static func landing(row: Int, runIndex: Int, in seq: WorkSequence, step: CountStep) -> Cursor {
@@ -84,7 +91,7 @@ public enum WorkEngine {
             let runs = pass.runs.count
             if cursor.run < runs {
                 if isCounting(cursor, in: seq) {
-                    let next = cursor.stitch + stride(step, for: pass.runs[cursor.run])
+                    let next = cursor.stitch + tapCount(step, from: cursor.stitch, in: pass.runs[cursor.run])
                     if next < pass.runs[cursor.run].count {
                         return WorkStep(cursor: Cursor(row: cursor.row, run: cursor.run, stitch: next), kind: .advance, startedNewRow: false, finished: false, runsWalked: 0)
                     }
