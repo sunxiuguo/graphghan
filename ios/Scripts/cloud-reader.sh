@@ -60,8 +60,10 @@ build() {
 
 If the error is about signing in or a team: Xcode > Settings > Accounts, add the Apple Account
 that owns the developer membership, then run this again.
-If it says the profile lacks $ENTITLEMENT: at developer.apple.com, under
-Certificates, Identifiers & Profiles > Identifiers > com.tylervick.graphghan.cloudreader >
+If it says the entitlement was not found or could not be included in the profile,
+$ENTITLEMENT is probably not turned on for this App ID yet.
+At developer.apple.com, under Certificates, Identifiers & Profiles > Identifiers, open
+com.tylervick.graphghan.cloudreader (register it as an explicit App ID if it is missing), then under
 Capabilities, turn on "Access to models on Private Cloud Compute", save, and run this again.
 EOM
         exit 1

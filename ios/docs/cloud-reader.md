@@ -16,7 +16,8 @@ Run it on the MacBook. The Mac mini works too, but it is slower and is the relea
 | macOS 27 and Xcode 27 or later | `sw_vers -productVersion`, `xcodebuild -version`; the script checks both and stops |
 | Apple Intelligence turned on | System Settings > Apple Intelligence & Siri |
 | Xcode signed in to the developer account | Xcode > Settings > Accounts shows the team "Tyler Vick" |
-| The repo's tools | `mise trust && mise install && mise run setup` at the root, then `mise install` in `ios/` |
+| Private Cloud Compute on the test app's App ID | developer.apple.com > Identifiers > `com.tylervick.graphghan.cloudreader` > Capabilities; see below |
+| The repo's tools | `mise trust && mise install` at the root, then the same in `ios/`; `mise run setup` is not needed |
 | A network connection | the cloud model has no offline mode |
 
 You do not need an App Store Connect key, a distribution certificate, or anything from the mini. The
@@ -35,9 +36,17 @@ Then, from `ios/`:
     Scripts/cloud-reader.sh fetch ~/graphghan-breadth      # once; about a minute, 19 public pages
     Scripts/cloud-reader.sh measure ~/graphghan-breadth
 
-`check` is the one that says whether the access works. If the build says the profile lacks the
-entitlement, turn on "Access to models on Private Cloud Compute" for the CloudReader App ID in the
-developer portal, as the message describes, and run it again.
+`check` is the one that says whether the access works. The first run on the MacBook, on 2026-12-26,
+stopped at signing:
+
+    Entitlement com.apple.developer.private-cloud-compute not found and could not be included in profile.
+
+Xcode adds "This likely is not a valid entitlement", but the name is the one Apple documents.
+The likely cause is that Apple assigns a managed capability to the account, and it still has to be
+turned on for each App ID. In the developer portal,
+under Identifiers, open `com.tylervick.graphghan.cloudreader`, or register it as an explicit App ID
+if it is not there. Under Capabilities, turn on "Access to models on Private Cloud Compute" (the name
+in Apple's approval mail), save, and run `check` again.
 
 `measure` sends one page per request. Apple limits requests per person per day and does not publish the
 number. When the limit is reached the script stops, keeps every pattern it has finished, and the
