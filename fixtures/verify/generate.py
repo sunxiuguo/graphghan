@@ -39,12 +39,20 @@ BROKEN = {
     "gauge-stitches-a-string": (setter("gauge", "stitches", "14"), "form.gauge"),
     "gauge-over-zero": (setter("gauge", "over", "value", 0), "form.gauge"),
     "gauge-over-unit": (setter("gauge", "over", "unit", "mm"), "form.gauge"),
+    "gauge-over-missing": (lambda doc: doc["gauge"].pop("over"), "form.gauge"),
+    "gauge-over-unit-a-number": (setter("gauge", "over", "unit", 4), "form.gauge"),
+    "gauge-unit-a-number": (setter("gauge", "unit", 4), "form.gauge"),
     "gauge-unit-empty": (setter("gauge", "unit", ""), "form.gauge"),
     "technique-start": (setter("technique", "start", "Bottom"), "form.technique"),
     "technique-first-side": (setter("technique", "first_side", "XX"), "form.technique"),
     "technique-rs-direction": (setter("technique", "rs_direction", "up"), "form.technique"),
     "technique-without-type": (lambda doc: doc["technique"].pop("type"), "form.technique"),
     "passes-not-a-list": (setter("passes", {"0": "x"}), "form.passes"),
+    # Valid to the schema, which cannot count rows. The run leaves out `x0`, so nothing else looks.
+    "passes-grid-row-outside": (
+        setter("passes", [{"label": "Row 1", "grid_row": 99, "runs": [{"code": "A", "count": 14}]}]),
+        "work.passes",
+    ),
     "foundation-chain-a-string": (setter("foundation", {"chain": "15"}), "form.foundation"),
     "foundation-first-stitch-a-string": (
         setter("foundation", {"chain": 15, "first_stitch_in": "2"}),
@@ -68,7 +76,9 @@ def broken_charts() -> dict[str, dict]:
     for name, (change, _) in BROKEN.items():
         doc = copy.deepcopy(base)
         change(doc)
-        doc["chart"]["id"] = chart_id([p["code"] for p in doc["palette"]], doc["rows"], doc["technique"])
+        passes = doc.get("passes") if isinstance(doc.get("passes"), list) else None
+        codes = [p["code"] for p in doc["palette"]]
+        doc["chart"]["id"] = chart_id(codes, doc["rows"], doc["technique"], passes)
         out[name] = doc
     return out
 

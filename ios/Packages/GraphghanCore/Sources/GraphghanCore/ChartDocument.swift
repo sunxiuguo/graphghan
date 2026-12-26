@@ -92,8 +92,9 @@ public struct ChartDocument: Decodable, Sendable {
             public init(from decoder: Decoder) throws {
                 guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { throw ChartError.invalidGauge(field: "over") }
                 value = try Gauge.positive(c, .value, field: "over.value")
-                unit = try c.decode(String.self, forKey: .unit)
+                guard let unit = try? c.decode(String.self, forKey: .unit) else { throw ChartError.invalidGauge(field: "over.unit") }
                 guard ["in", "cm"].contains(unit) else { throw ChartError.unsupportedGaugeUnit(unit) }
+                self.unit = unit
             }
         }
         /// What `stitches` and `rows` may count. Closed, like `CellKind`: an unknown value refuses
@@ -122,16 +123,27 @@ public struct ChartDocument: Decodable, Sendable {
             guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { throw ChartError.invalidGauge(field: "gauge") }
             stitches = try Gauge.positive(c, .stitches, field: "stitches")
             rows = try Gauge.positive(c, .rows, field: "rows")
+            guard Gauge.isPresent(c, .over) else { throw ChartError.invalidGauge(field: "over") }
             over = try c.decode(Over.self, forKey: .over)
             stitch = try c.decodeIfPresent(String.self, forKey: .stitch)
             hook = try c.decodeIfPresent(String.self, forKey: .hook)
             yarnWeight = try c.decodeIfPresent(String.self, forKey: .yarnWeight)
-            unit = try c.decodeIfPresent(String.self, forKey: .unit)
-            if let unit, !Gauge.units.contains(unit) { throw ChartError.unsupportedGaugeUnit(unit) }
+            if Gauge.isPresent(c, .unit) {
+                guard let named = try? c.decode(String.self, forKey: .unit) else { throw ChartError.invalidGauge(field: "unit") }
+                guard Gauge.units.contains(named) else { throw ChartError.unsupportedGaugeUnit(named) }
+                unit = named
+            } else {
+                unit = nil
+            }
             stitchName = try c.decodeIfPresent(String.self, forKey: .stitchName)
             terms = (try? c.decodeIfPresent(Terms.self, forKey: .terms)) ?? nil
             termsAlso = (try? c.decodeIfPresent(Terms.self, forKey: .termsAlso)) ?? nil
             boundary = (try? c.decodeIfPresent(Boundary.self, forKey: .boundary)) ?? nil
+        }
+
+        /// The key is there and is not an explicit null, which reads as absent.
+        static func isPresent(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Bool {
+            c.contains(key) && (try? c.decodeNil(forKey: key)) != true
         }
 
         /// A finite number above zero. Anything else has no finished size, and is refused with a typed

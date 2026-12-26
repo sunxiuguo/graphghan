@@ -16,10 +16,14 @@ import Testing
         try JSONDecoder().decode(Expected.self, from: Data(contentsOf: directory.appendingPathComponent("expected.json")))
     }
 
-    /// The code a chart is refused with, or nil when it opens. An error that is not a
-    /// `ChartError` has no shared code and fails the test by being thrown.
+    /// The code a chart is refused with, or nil when it opens and has a working order. An error of
+    /// any other type has no shared code and fails the test by being thrown.
     static func code(_ data: Data) throws -> String? {
-        do { _ = try Chart.load(data) } catch let error as ChartError { return error.code }
+        do { _ = try WorkSequence(chart: Chart.load(data)) } catch let error as ChartError {
+            return error.code
+        } catch let error as SequenceError {
+            return error.code
+        }
         return nil
     }
 

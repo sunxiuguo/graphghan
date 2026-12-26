@@ -39,7 +39,8 @@ def test_fixtures_are_fresh(tmp_path):
 @pytest.mark.parametrize("name", sorted(EXPECTED["charts"]))
 def test_broken_chart_is_refused_without_the_schema(name):
     doc = read(FIX / f"{name}.chart.json")
-    assert not Draft202012Validator(SCHEMA).is_valid(doc)  # the rule is the schema's own
+    # The rule is the schema's own, but for the one it cannot express.
+    assert Draft202012Validator(SCHEMA).is_valid(doc) == (name == "passes-grid-row-outside")
     assert refusals(doc) == {EXPECTED["charts"][name]}
     assert len(chartdoc.validate_document(doc)) == 1
 
@@ -65,7 +66,7 @@ def test_good_charts_are_not_refused(path):
 
 def test_a_gauge_that_is_not_a_number_is_refused():
     """Python's parser accepts the NaN and Infinity tokens, and the schema lets NaN through."""
-    for token in ("NaN", "Infinity"):
+    for token in ("NaN", "Infinity", "1" + "0" * 400, "-1" + "0" * 400):
         doc = minimal()
         doc["gauge"]["stitches"] = json.loads(token)
         assert refusals(doc) == {"form.gauge"}

@@ -239,7 +239,12 @@ def _whole(v) -> int | None:
 
 
 def _positive(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return False
+    try:  # an integer too large for a float is no gauge either: the Swift reader cannot hold it
+        return math.isfinite(v) and v > 0
+    except OverflowError:
+        return False
 
 
 def _form_findings(doc: dict, refuse) -> None:
@@ -254,16 +259,15 @@ def _form_findings(doc: dict, refuse) -> None:
         refuse("form.gauge", f"gauge is {type(gauge).__name__}, not an object")
     else:
         over = gauge.get("over")
-        over = over if isinstance(over, dict) else {}
-        numbers = {
-            "stitches": gauge.get("stitches"),
-            "rows": gauge.get("rows"),
-            "over.value": over.get("value"),
-        }
+        numbers = {"stitches": gauge.get("stitches"), "rows": gauge.get("rows")}
+        if isinstance(over, dict):
+            numbers["over.value"] = over.get("value")
+        else:
+            refuse("form.gauge", f"gauge.over is {type(over).__name__}, not an object", key="over")
         for key, v in numbers.items():
             if not _positive(v):
                 refuse("form.gauge", f"gauge.{key} {v!r} is not a number above zero", key=key)
-        if over.get("unit") not in OVER_UNITS:
+        if isinstance(over, dict) and over.get("unit") not in OVER_UNITS:
             refuse(
                 "form.gauge",
                 f"gauge.over.unit {over.get('unit')!r} is not one of {OVER_UNITS}",
@@ -429,6 +433,10 @@ def chart_findings(doc: dict) -> list[Finding]:
             if not isinstance(runs, list):
                 refuse("work.passes", f"passes[{i}].runs is not a list", index=i)
                 continue
+            # A run with an `x0` reports this itself, below.
+            placed = any(isinstance(r, dict) and r.get("x0") is not None for r in runs)
+            if gy is not None and not 0 <= gy < len(rows) and not placed:
+                refuse("work.passes", f"passes[{i}].grid_row {gy} is outside the chart's rows", index=i)
             for j, r in enumerate(runs):
                 if not isinstance(r, dict):
                     refuse("work.passes", f"passes[{i}].runs[{j}] is not an object", index=i)

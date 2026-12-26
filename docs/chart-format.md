@@ -494,6 +494,9 @@ the Patterns tab as a local pattern. See
 
 ## Verification
 
+An explicit `null` for `passes`, `gauge.unit`, `foundation` or `foundation.first_stitch_in` reads as
+absent. Writers MUST NOT write one: the schema refuses it.
+
 A check gives a **finding**: a `code`, a `severity`, a `certainty`, where it is, and a sentence for a
 person. The codes are the contract between readers; the sentences are not, and may differ.
 
@@ -524,7 +527,7 @@ checked, and a `not_checked` list saying what nobody looked at. `chartdoc.valida
 | `work.row-empty` | refuse | a grid row has no stitches |
 | `work.row-gap` | refuse | a grid row has a no-stitch cell between stitches |
 | `work.foundation` | refuse | the foundation is too short for row 1 |
-| `work.passes` | refuse | an explicit pass is malformed, off the grid or not the grid's colours (the colours in Python only) |
+| `work.passes` | refuse | an explicit pass is malformed, off the grid, not the grid's colours (Python) or empty (Swift) |
 | `work.order` | info | the technique has no working order, so the chart is for looking at only |
 | `odd.palette` | warn | two codes differ only by case |
 
