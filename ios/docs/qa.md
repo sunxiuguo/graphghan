@@ -7,7 +7,7 @@ Run this on a device build (`ios/README.md`) before dispatching the TestFlight w
 ## Work screen
 - [ ] Open a project, tap Work: the panel shows the run in its colour, the band shows the row at stitch scale with the row below underneath, the bar shows Back and a checkmark.
 - [ ] Tap the panel, the band, and the capsule: each advances exactly one run. Swipe right: back.
-- [ ] Row 42 of Craigh na Dun: the first eight runs show the braid sequence; run 11 (117 Cream) shows "0 of 117", the capsule reads "+10", each tap adds ten and the ring fills in; the ticks under the row read 10 … 110.
+- [ ] Row 42 of Craigh na Dun: the first eight runs show the braid sequence; run 11 (117 Cream) shows "0 of 117", the capsule reads "+10", each tap adds ten and the ring fills in; the ticks under the row read 10 … 110. At "110 of 117" the capsule reads "+7".
 - [ ] Long-press the capsule: the step picker; choose "One tap per run": the capsule is a checkmark and one tap finishes the fill.
 - [ ] Last run of a row, tap: the panel reads "Ch 1 in Gold, turn"; the capsule reads "Turned"; tap again: row 43.
 - [ ] Long-press a stitch in the current row: the cursor jumps there.
