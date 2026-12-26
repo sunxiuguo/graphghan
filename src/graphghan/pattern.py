@@ -9,7 +9,7 @@ from pathlib import Path
 from types import ModuleType
 
 from . import grid as gr
-from .chartdoc import BOUNDARY_KINDS, CHAIN_COLORS
+from .chartdoc import BOUNDARY_KINDS, CHAIN_COLORS, GAUGE_UNITS
 from .palette import Palette
 
 
@@ -53,7 +53,6 @@ def pattern_dir(slug: str, root: Path | None = None) -> Path:
     return (root or find_repo_root()) / "patterns" / slug
 
 
-GAUGE_UNITS = ("stitches", "tiles", "repeats", "rounds")
 # [checks]: the shape invariants a pattern opts into (#114). Row totals, palette codes and palette
 # closure always run; these describe a bordered, mirrored blanket and a chart made elsewhere
 # (an import) has no reason to pass them.

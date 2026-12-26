@@ -1,0 +1,103 @@
+"""The verification report for one chart document (#263, docs/chart-format.md §Verification).
+
+`chartdoc.validate_document` answers "may this be written or opened?" with a list of sentences.
+The report carries the same refusals with stable codes, adds what is worth saying but is no reason
+to refuse, and lists what nobody looked at, so that silence never reads as approval.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .chartdoc import chart_findings
+from .findings import Finding
+
+VERIFIER = "graphghan-verify/1"
+
+# Every code a chart report can carry. The Swift reader's `ChartError.code` and
+# `SequenceError.code` use the same values; docs/chart-format.md §Verification lists them all.
+CHART_CODES = (
+    "form.boundary",
+    "form.cell-kind",
+    "form.foundation",
+    "form.gauge",
+    "form.id",
+    "form.layers",
+    "form.no-stitch",
+    "form.palette",
+    "form.passes",
+    "form.rows",
+    "form.stats",
+    "form.technique",
+    "form.written",
+    "odd.palette",
+    "work.foundation",
+    "work.order",
+    "work.passes",
+    "work.row-empty",
+    "work.row-gap",
+)
+
+
+@dataclass(frozen=True)
+class NotChecked:
+    code: str
+    message: str
+
+
+@dataclass(frozen=True)
+class Report:
+    chart_id: str | None
+    findings: tuple[Finding, ...]
+    checked: tuple[str, ...]
+    not_checked: tuple[NotChecked, ...]
+
+    @property
+    def refused(self) -> bool:
+        return any(f.severity == "refuse" for f in self.findings)
+
+    def to_dict(self) -> dict:
+        return {
+            "verifier": VERIFIER,
+            "subject": {"kind": "chart", "id": self.chart_id},
+            "findings": [
+                {
+                    "code": f.code,
+                    "severity": f.severity,
+                    "certainty": f.certainty,
+                    "where": dict(f.where),
+                    "message": f.message,
+                }
+                for f in self.findings
+            ],
+            "checked": list(self.checked),
+            "not_checked": [{"code": n.code, "message": n.message} for n in self.not_checked],
+        }
+
+
+def _not_checked(doc: dict) -> list[NotChecked]:
+    out = [
+        NotChecked("src.compare", "This looked at the chart alone, not at the pattern it came from."),
+        NotChecked("out.gauge", "A file can't show the maker's own gauge, the drape or the yarn needed."),
+        NotChecked("odd.shape", "Nothing looked for likely mistakes in the shape, the gauge or the chains."),
+    ]
+    if isinstance(doc.get("passes"), list):
+        out.append(
+            NotChecked("work.cover", "The working order wasn't checked for working every stitch once.")
+        )
+    if doc.get("written"):
+        out.append(NotChecked("self.written", "The written rows were counted, but their words weren't read."))
+    if doc.get("stats"):
+        out.append(NotChecked("self.stats", "The listed counts and size weren't compared with the chart."))
+    return out
+
+
+def verify_chart(doc: dict) -> Report:
+    chart = doc.get("chart")
+    cid = chart.get("id") if isinstance(chart, dict) else None
+    return Report(
+        chart_id=cid if isinstance(cid, str) else None,
+        findings=tuple(chart_findings(doc)),
+        checked=CHART_CODES,
+        not_checked=tuple(_not_checked(doc)),
+    )

@@ -13,7 +13,8 @@ Nothing in the file is in inches except the gauge block; sizes are derived.
 Nobody should be able to work a chart that cannot be crocheted as written. A document that is
 *provably* unworkable — rows that do not sum to the width, runs off the grid, a foundation shorter
 than the first row — is invalid: writers MUST NOT write it and readers MUST refuse it rather than
-warn. Unusual but possible values are not errors.
+warn. Unusual but possible values are not errors. What a reader could not check it says it did not
+check: silence is not approval (see §Verification).
 
 One cell is one stitch unless the chart says otherwise. That is a real restriction, not a
 simplification: the academic survey classifies this object as a "crochet graph" and limits the genre
@@ -58,8 +59,8 @@ are optional.
 
 ### Palette and cells
 
-- `code` matches `^[A-Za-z]{1,3}$` and is unique. Codes differing only by case are legal but the
-  Python validator warns: they are easy to misread at the hook.
+- `code` matches `^[A-Za-z]{1,3}$` and is unique. Codes differing only by case are legal but
+  readers warn (`odd.palette`): they are easy to misread at the hook.
 - `hex` is `#RRGGBB`. `yarn` is always an object with optional string fields `brand`, `line`,
   `colorway`, `weight`, `lot`, `note`. `thread` is `{system, number}` for floss systems.
 - `rows` has exactly `chart.height` run strings, top to bottom as displayed. A run string matches
@@ -173,7 +174,8 @@ is refused: a schema 2 reader would count those cells. A schema 2 chart whose pa
 ### Gauge
 
 `stitches` and `rows` over `over.value` `over.unit` (`in` or `cm`), the way gauge is stated on a
-pattern. Derived values: cell aspect = `stitches / rows`; finished width (when the pairing rule
+pattern. All three numbers are finite and above zero, and `unit`, when present, is one of the four
+values below; readers MUST refuse anything else rather than fall back to a default. Derived values: cell aspect = `stitches / rows`; finished width (when the pairing rule
 below allows) = `width / (stitches / over.value)` in `over.unit`, likewise height. `unit` says what
 `stitches` and `rows` count —
 `stitches` (default), `tiles`, `repeats` or `rounds`. A finished size is derived only when `unit`
@@ -207,7 +209,7 @@ are optional; absent means unstated.
 
 Top-level, optional: `{ "chain": 190, "first_stitch_in": 2, "note": "in Gold (Y)" }`. `chain` is
 the authored foundation chain count and `first_stitch_in` the 1-based chain from the hook where
-the first pass's first stitch goes. Both are authored. A foundation with extra chains for an edge
+the first pass's first stitch goes. Both are authored whole numbers, at least 1. A foundation with extra chains for an edge
 is legitimate; one with fewer than `stitches(pass 1) + first_stitch_in - 1` chains — where
 `stitches(pass 1)` is the width, unless the chart is shaped — cannot be worked, and readers MUST
 refuse the document (see §Design).
@@ -252,7 +254,10 @@ run regardless of reading direction.
 - `rounds`: as `rows` but every pass is `first_side` and reads `rs_direction`. Label `Round k`.
 - `c2c`: reserved. Treat as unknown until a later revision defines it with fixtures.
 - `none` and any other type: no derivable order. Display only, unless `passes` is present.
-- `passes`, when present, override derivation whatever `type` says.
+- `type` is a non-empty string, and `start`, `first_side` and `rs_direction`, when present, are one
+  of the values above. Readers MUST refuse any other value: `"Bottom"` read as "not bottom" works
+  the chart upside down.
+- `passes`, when present, is a list and overrides derivation whatever `type` says.
 
 ### Instructions, stats, ext
 
@@ -487,6 +492,42 @@ the Patterns tab as a local pattern. See
   written by the graphghan skill; written rows are the chart when present and the picture is the
   cross-check, and a row that does not sum to the width is reported by number, never fixed.
 
+## Verification
+
+A check gives a **finding**: a `code`, a `severity`, a `certainty`, where it is, and a sentence for a
+person. The codes are the contract between readers; the sentences are not, and may differ.
+
+- `severity` is `refuse` (do not write or open the document), `warn` or `info`.
+- `certainty` is `proved` or `likely`. Only a `proved` finding may refuse.
+
+`graphghan.verify.verify_chart` returns a report of every finding on a chart document, the codes it
+checked, and a `not_checked` list saying what nobody looked at. `chartdoc.validate_document` is the
+`refuse` findings' sentences. The Swift reader throws the first problem it meets, and
+`ChartError.code` and `SequenceError.code` give its code.
+
+| Code | Severity | Fires when |
+|---|---|---|
+| `form.palette` | refuse | a colour's code, name or hex is malformed, or a code repeats |
+| `form.rows` | refuse | the rows do not make a `width` × `height` grid of palette codes |
+| `form.no-stitch` | refuse | more than one no-stitch colour, or one outside schema 3 |
+| `form.gauge` | refuse | a gauge number is not finite and above zero, or a unit is unknown |
+| `form.boundary` | refuse (Python) | `gauge.boundary` is malformed; the Swift reader reads it as absent |
+| `form.technique` | refuse | `technique` has no type, or an unknown `start`, `first_side` or `rs_direction` |
+| `form.passes` | refuse | `passes` is not a list |
+| `form.foundation` | refuse | a foundation number is not a whole number of at least 1 |
+| `form.cell-kind` | refuse | `chart.cell` is malformed or its kind unknown |
+| `form.layers` | refuse (Python) | a layer does not overlay the grid; the Swift reader does not use layers |
+| `form.stats` | refuse (Python) | `stats` counts stitches on a chart whose cell is not a stitch |
+| `form.written` | refuse | `written` is not one string per pass |
+| `form.id` | refuse | `chart.id` does not match the content |
+| `form.schema`, `form.size`, `form.limits` | refuse (Swift) | an unknown schema number, an empty grid, or more than 255 colours |
+| `work.row-empty` | refuse | a grid row has no stitches |
+| `work.row-gap` | refuse | a grid row has a no-stitch cell between stitches |
+| `work.foundation` | refuse | the foundation is too short for row 1 |
+| `work.passes` | refuse | an explicit pass is malformed, off the grid or not the grid's colours (the colours in Python only) |
+| `work.order` | info | the technique has no working order, so the chart is for looking at only |
+| `odd.palette` | warn | two codes differ only by case |
+
 ## Conformance
 
 A reader claims conformance when, for every fixture in `fixtures/chart-format/`, it validates the
@@ -495,6 +536,9 @@ to sequence the unknown-technique fixture while still decoding it, reproduces th
 progress summary, and reproduces `shaped-basic.shaping.json` from the sequence it derives for
 `shaped-basic`; reproduces `pieces-basic/progress.expected.json` from `pieces-basic/progress.json`.
 Changing the format starts with a fixture.
+
+A reader also refuses every chart in `fixtures/verify/`, and every one in
+`fixtures/chart-format/refused/`, with the code `fixtures/verify/expected.json` gives it.
 
 Every `*.chart.json` document under `fixtures/chart-format/refused/` is otherwise valid — it still
 validates against `schema/chart.schema.json` — but a reader MUST refuse it for the one reason

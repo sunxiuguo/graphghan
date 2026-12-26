@@ -59,6 +59,14 @@ public struct Pass: Equatable, Sendable {
 public enum SequenceError: Error, Equatable {
     case unsupportedTechnique(String)
     case malformedPasses(String)
+
+    /// The code both readers give this problem (docs/chart-format.md §Verification).
+    public var code: String {
+        switch self {
+        case .unsupportedTechnique: "work.order"
+        case .malformedPasses: "work.passes"
+        }
+    }
 }
 
 /// The chart in working order. Explicit `passes` win; `rows` and `rounds` are derived; anything
@@ -98,8 +106,8 @@ public struct WorkSequence: Sendable {
     }
 
     public init(chart: Chart) throws {
-        // Python's `sequence()` uses `isinstance(doc.get("passes"), list)`: anything else -- a
-        // number, a string, an object -- falls through to technique derivation rather than failing.
+        // Python's `sequence()` uses `isinstance(doc.get("passes"), list)`. `Chart.init` has already
+        // refused anything present that is not a list (`ChartError.passesNotAList`).
         if let raw = chart.document.passes, raw.arrayValue != nil {
             self.init(passes: try WorkSequence.explicitPasses(raw, chart: chart), cellKind: chart.cellKind, technique: nil, turnBoundary: chart.stitch?.boundary?.kind == .turn)
             return

@@ -319,8 +319,18 @@ def test_validate_refuses_a_non_object_cell():
 
 def test_cell_kind_is_total_for_a_malformed_chart():
     """cell_kind() must never raise — it is called on unvalidated documents."""
-    for bad in ({"chart": None}, {"chart": "oops"}, {"chart": []}, {"chart": {"cell": "block"}}):
+    for bad in ({"chart": None}, {"chart": "oops"}, {"chart": []}):
         assert chartdoc.cell_kind(bad) == "stitch"
+
+
+def test_a_declared_cell_kind_we_cannot_read_is_never_a_stitch():
+    """`stitch` unlocks every stitch-derived number, so it is the one wrong answer here (#60)."""
+    assert chartdoc.cell_kind({"chart": {"cell": {"kind": "hexagon"}}}) == "hexagon"
+    for cell in ("block", None, {}, {"kind": 3}, {"kind": ""}):
+        assert chartdoc.cell_kind({"chart": {"cell": cell}}) == "unknown"
+    d = doc(["4A"], width=4)
+    d["chart"]["cell"] = {"kind": "hexagon"}
+    assert chartdoc.finished_size(d) is None
 
 
 def test_validate_refuses_stats_that_contradict_the_cell_kind():
@@ -371,6 +381,13 @@ def test_size_withheld_for_an_unmapped_kind_with_a_null_unit():
     d = doc(["4A"], width=4, cell={"kind": "block"})
     d["gauge"]["unit"] = None
     assert not chartdoc.size_derives(d)
+    assert chartdoc.finished_size(d) is None
+
+
+def test_an_empty_unit_is_not_stitches():
+    """Only an absent unit defaults; Swift withholds the size for "" and so does this (#65)."""
+    d = doc(["4A"], width=4)
+    d["gauge"]["unit"] = ""
     assert chartdoc.finished_size(d) is None
 
 

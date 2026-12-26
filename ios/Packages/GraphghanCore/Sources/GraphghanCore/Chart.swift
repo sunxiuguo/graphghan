@@ -28,6 +28,42 @@ public enum ChartError: Error, Equatable {
     case rowWithoutStitches(Int)
     /// `written` must have one entry per pass.
     case writtenCount(got: Int, expected: Int)
+    /// A palette colour with an empty name.
+    case emptyColorName(code: String)
+    /// `gauge.<field>` is missing, no number, or not above zero (#263).
+    case invalidGauge(field: String)
+    /// `gauge.unit` or `gauge.over.unit` is outside its closed enum (#65).
+    case unsupportedGaugeUnit(String)
+    /// `technique` is no object, or `technique.<field>` is outside its closed enum. Read as a
+    /// default, `"start": "Bottom"` works the chart upside down (#263).
+    case invalidTechnique(field: String)
+    /// `passes` is something other than a list.
+    case passesNotAList
+    /// `foundation.<field>` is not a whole number of at least 1 (#55).
+    case invalidFoundation(field: String)
+
+    /// The code both readers give this problem (docs/chart-format.md §Verification). The Python
+    /// reader's `Finding.code` is the same value; `fixtures/verify/expected.json` keeps them so.
+    public var code: String {
+        switch self {
+        case .unsupportedSchema: "form.schema"
+        case .invalidSize: "form.size"
+        case .tooManyColors: "form.limits"
+        case .invalidCode, .duplicateCode, .invalidHex, .emptyColorName: "form.palette"
+        case .heightMismatch, .malformedRow, .unknownCode, .rowSum: "form.rows"
+        case .idMismatch: "form.id"
+        case .foundationTooShort: "work.foundation"
+        case .unsupportedCellKind: "form.cell-kind"
+        case .noStitchNeedsSchema3, .tooManyNoStitch: "form.no-stitch"
+        case .noStitchInsideRow: "work.row-gap"
+        case .rowWithoutStitches: "work.row-empty"
+        case .writtenCount: "form.written"
+        case .invalidGauge, .unsupportedGaugeUnit: "form.gauge"
+        case .invalidTechnique: "form.technique"
+        case .passesNotAList: "form.passes"
+        case .invalidFoundation: "form.foundation"
+        }
+    }
 }
 
 /// One run of a grid row in left-to-right order: palette index, length, leftmost column.
@@ -134,6 +170,7 @@ public struct Chart: Sendable {
             guard RunString.isValidCode(entry.code) else { throw ChartError.invalidCode(entry.code) }
             guard index[entry.code] == nil else { throw ChartError.duplicateCode(entry.code) }
             guard Chart.isHex(entry.hex) else { throw ChartError.invalidHex(code: entry.code, hex: entry.hex) }
+            guard !entry.name.isEmpty else { throw ChartError.emptyColorName(code: entry.code) }
             index[entry.code] = i
             if let other = folded[entry.code.lowercased()] {
                 warnings.append("palette codes \(other) and \(entry.code) differ only by case; easy to misread at the hook")
@@ -171,6 +208,8 @@ public struct Chart: Sendable {
             }
             runsByRow.append(runs)
         }
+        try Chart.checkTechnique(document.technique)
+        if let passes = document.passes, passes.arrayValue == nil { throw ChartError.passesNotAList }
         if verifyID {
             let expected = ChartID.compute(codes: document.palette.map(\.code), rows: document.rows, technique: document.technique,
                                            passes: document.passes, cell: document.chart.cellRaw, noStitch: marked.first)
@@ -197,6 +236,19 @@ public struct Chart: Sendable {
         self.warnings = warnings
         self.index = index
         self.noStitchIndex = noStitchIndex
+    }
+
+    /// `technique` is hashed raw, so its values are checked here rather than decoded: a type, and
+    /// `start`, `first_side` and `rs_direction` inside their enums when present. Mirrors
+    /// graphghan.chartdoc.TECHNIQUE_ENUMS.
+    private static func checkTechnique(_ technique: JSONValue) throws {
+        guard let object = technique.objectValue else { throw ChartError.invalidTechnique(field: "technique") }
+        guard let type = object["type"]?.stringValue, !type.isEmpty else { throw ChartError.invalidTechnique(field: "type") }
+        let allowed = [("start", ["bottom", "top"]), ("first_side", ["RS", "WS"]), ("rs_direction", ["rtl", "ltr"])]
+        for (field, values) in allowed {
+            guard let value = object[field] else { continue }
+            guard let string = value.stringValue, values.contains(string) else { throw ChartError.invalidTechnique(field: field) }
+        }
     }
 
     static func isHex(_ s: String) -> Bool {
