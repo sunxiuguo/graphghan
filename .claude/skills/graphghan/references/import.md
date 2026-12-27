@@ -103,17 +103,20 @@ if the pattern prints one, is worth checking against the import report's palette
 
 **Questions** are places where two readings differ, so one of them is wrong and the import cannot say
 which: a row as drawn and as written, a printed total that is not its row's, one corner that fits
-better than `row1`, a different size, two colours the rows call one, or two charts that have nothing in
-common. A cause is asked about once: when the corner or the size is off, the rows are not listed one by
+better than `row1`, rows that are all read the same way, a different size, a colour the rows name
+otherwise than the key, or two charts that have nothing in common. A cause is asked about once: when the corner or the size is off, the rows are not listed one by
 one. Look at the page for each. If your reading was wrong, fix `prose.json` and run it again; if the
 printed row is wrong, leave it as printed. Then:
 
 - the picture is right: nothing to do, or `--rows grid --force` to say so for every row
 - the written rows are right: `--rows written --force`, which needs rows that fill the chart, and stops
   with every row that does not
+- a corner: set `chart.row1`; `--rows written` refuses until then, because the chart would be mirrored
 
 Never change a number to make a question go away. When the picture shows only part of the chart
-(`chart.pages`), the rows outside it are the only reading there is, so they must all be readable.
+(`chart.pages`), the rows outside it are the only reading there is, so they must all be readable, and a
+question about the whole chart stops the import. So does a row that differs when the picture shows only
+some of its columns: the chart would be half of each reading.
 
 **Warnings** are likely mistakes with nothing to compare against: a chart that runs to the edge of the
 picture, a colour on a handful of cells, a printed size the cells and the gauge do not make.

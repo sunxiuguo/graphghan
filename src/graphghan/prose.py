@@ -98,6 +98,13 @@ def check_prose(doc) -> list[str]:
         v = chart.get(key)
         if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1):
             problems.append(f"chart.{key} {v!r} is not a positive integer")
+    pages = chart.get("pages", [])
+    for i, page in enumerate(pages if isinstance(pages, list) else [pages]):
+        for key in ("rows", "cols"):
+            v = page.get(key) if isinstance(page, dict) else page
+            pair = isinstance(v, (list, tuple)) and len(v) == 2 and all(type(n) is int and n > 0 for n in v)
+            if v is not None and not pair:
+                problems.append(f"chart.pages[{i}].{key} {v!r} is not [first, last]")
     rows = doc.get("written_rows", [])
     if not isinstance(rows, list):
         problems.append("written_rows is not a list")
@@ -119,6 +126,9 @@ def check_prose(doc) -> list[str]:
         n = r.get("row")
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
             problems.append(f"written_rows[{i}].row {n!r} is not a positive integer")
+        total = r.get("total")
+        if total is not None and type(total) is not int:
+            problems.append(f"written_rows[{i}] (row {n}) total {total!r} is not a whole number")
         runs = r.get("runs")
         if not isinstance(runs, list) or not runs:
             problems.append(f"written_rows[{i}] (row {n}) has no runs")

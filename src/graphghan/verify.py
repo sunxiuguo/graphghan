@@ -176,21 +176,26 @@ def _not_compared(doc: dict) -> list[NotChecked]:
         v = ours.get(key)
         return [n for n in v if isinstance(n, int)] if isinstance(v, list) else []
 
-    total, reached = whole("rows_total"), whole("rows_checked")
+    total, reached, unread = whole("rows_total"), whole("rows_checked"), whole("rows_unread")
+    problem = ours.get("problem")
     if not ours.get("grid"):
-        why = "The chart was made from the written rows, with no picture to compare them with."
-    elif not total:
-        why = "The chart was read from its picture, with no written rows to compare it with."
-    elif ours.get("check") not in ("finished", "stopped") or ours.get("problem") or not reached:
-        why = "The picture and the written rows couldn't be compared when this was imported."
-    elif reached < total:
-        why = f"The picture was compared with the written rows only up to row {reached} of {total}."
-    elif open_rows := sorted(set(numbers("rows_disagree")) - set(numbers("rows_answered"))):
+        return [NotChecked("src.compare", "The chart was made from the written rows alone.")]
+    if not total:
+        return [NotChecked("src.compare", "The chart had no written rows to be compared with.")]
+    why = []
+    if problem or ours.get("check") not in ("finished", "stopped") or not reached:
+        because = f": {problem}" if isinstance(problem, str) and problem else "."
+        why.append(f"The picture and the written rows weren't matched when this was imported{because}")
+    elif ours.get("check") == "stopped":
+        why.append(f"The picture was compared with the written rows only up to row {reached}.")
+    if unread:
+        why.append(f"{unread} of {total} written rows couldn't be read.")
+    if open_rows := sorted(set(numbers("rows_disagree")) - set(numbers("rows_answered"))):
         names = ", ".join(map(str, open_rows))
-        why = f"The picture and the written rows disagree, and nobody has said which is right: row {names}."
-    else:
-        return []
-    return [NotChecked("src.compare", why)]
+        why.append(
+            f"The picture and the written rows disagree, and nobody has said which is right: row {names}."
+        )
+    return [NotChecked("src.compare", " ".join(why))] if why else []
 
 
 def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:

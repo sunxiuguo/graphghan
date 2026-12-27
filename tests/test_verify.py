@@ -465,9 +465,12 @@ def test_no_wrong_value_anywhere_crashes_a_report(verify, path):
     [
         (None, "document alone"),
         ({"grid": True, "check": "none", "rows_total": 0}, "no written rows"),
-        ({"grid": False, "check": "none", "rows_total": 9}, "no picture"),
-        ({"grid": True, "check": "finished", "rows_checked": 0, "rows_total": 9, "problem": "x"}, "couldn't"),
-        ({"grid": True, "check": "stopped", "rows_checked": 4, "rows_total": 9}, "up to row 4 of 9"),
+        ({"grid": False, "check": "none", "rows_total": 9}, "written rows alone"),
+        (
+            {"grid": True, "check": "finished", "rows_checked": 0, "rows_total": 9, "problem": "x"},
+            "imported: x",
+        ),
+        ({"grid": True, "check": "stopped", "rows_checked": 4, "rows_total": 9}, "only up to row 4."),
         (
             {"grid": True, "check": "finished", "rows_checked": 9, "rows_total": 9, "rows_disagree": [3]},
             "row 3.",
@@ -489,6 +492,12 @@ def test_no_wrong_value_anywhere_crashes_a_report(verify, path):
             "no written",
         ),
         ("nonsense", "document alone"),
+        ({"grid": True, "check": "finished", "rows_checked": 9, "rows_total": 9, "rows_unread": 2}, "2 of 9"),
+        ({"grid": True, "check": "stopped", "rows_checked": 0, "rows_total": 9, "rows_unread": 9}, "9 of 9"),
+        (
+            {"grid": True, "check": "stopped", "rows_checked": 3, "rows_total": 8, "rows_disagree": [2]},
+            "up to row 3. The picture and the written rows disagree, and nobody has said which is right: row 2.",
+        ),
     ],
 )
 def test_a_report_says_what_the_import_did_not_compare(record, says):

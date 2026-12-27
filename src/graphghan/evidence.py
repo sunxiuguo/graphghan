@@ -24,25 +24,58 @@ ALIKE = 0.9
 SIZE_TOLERANCE, SIZE_SLACK = 0.10, 1.0
 # As few cells as this, on a chart this big, is more often a smudge than a yarn someone buys.
 FEW_CELLS, SMALL_CHART = 6, 400
+# A grid's outer line this close to the picture's edge, in pixels, is at it; paper is at least this light.
+FLUSH, BLANK = 2, 215
 
 
 @dataclass
 class Comparison:
     findings: list[Finding]
-    # The corner row 1 starts in, as far as the readings show: the stated one unless another fits better.
-    corner: str
     compared: list[int] = field(default_factory=list)  # row numbers, whether or not they agree
-    pairing: dict[int, int] = field(default_factory=dict)  # the picture's colour -> the key's
+    # The picture's colour -> the key's. Empty when nothing says which is which.
+    pairing: dict[int, int] = field(default_factory=dict)
+    ground: int | None = None  # the picture's colour that is a shaped piece's ground, if it is one
+
+
+@dataclass(frozen=True)
+class Layout:
+    """How the rows are laid on the grid: where row 1 starts, and whether the work turns after a row."""
+
+    corner: str
+    turns: bool = True
+
+    def y(self, row: int, height: int) -> int:
+        return grid_row(row, height, self.corner)
+
+    def leftward(self, row: int) -> bool:
+        return reads_right_to_left(row if self.turns else 1, self.corner)
 
 
 @dataclass
 class _Fit:
-    corner: str
+    layout: Layout
+    ground: int | None
     pairing: dict[int, int]
     exact: list[int]
     differ: list[int]
     unfit: dict[int, int]  # a row that does not have its picture row's stitches -> how many that has
     alike: int
+
+
+@dataclass
+class _Chart:
+    """What every layout is tried against."""
+
+    picture: np.ndarray
+    codes: list[str]
+    height: int
+    width: int
+    shown: dict[str, tuple[slice, slice]] | None
+    expected: dict[int, int]  # the picture's colour -> the key's, where their hexes or codes say so
+    hexed: frozenset[int]  # the key's colours that have a hex of their own
+
+    def window(self, corner: str) -> tuple[slice, slice]:
+        return self.shown[corner] if self.shown else (slice(0, self.height), slice(0, self.width))
 
 
 def _ask(code: str, message: str, /, **where) -> Finding:
@@ -68,57 +101,124 @@ def _stitches(n: int) -> str:
     return f"{n} stitch" if n == 1 else f"{n} stitches"
 
 
+def _words(corner: str) -> str:
+    return corner.replace("-", " ")
+
+
 def compare(
     picture: np.ndarray,
     rows: list[dict],
     codes: list[str],
     row1: str,
-    background: int | None = None,
+    *,
+    colours: list[str] | None = None,
+    ground: int | None = None,
     size: tuple[int, int] | None = None,
-    shown: tuple[slice, slice] | None = None,
+    shown: dict[str, tuple[slice, slice]] | None = None,
     unread: int = 0,
+    expected: dict[int, int] | None = None,
+    hexed: frozenset[int] = frozenset(),
 ) -> Comparison:
-    """Compare the picture with the written rows. `codes` is the key's, which the rows use; `background`
-    is the picture's index for a shaped piece's ground, which no row mentions. When the picture shows
-    only part of the chart, `size` is the whole chart's (height, width) and `shown` where the part is.
-    `unread` rows are there but nobody could read them, so as many missing numbers are no question."""
+    """Compare the picture with the written rows. `codes` is the key's, which the rows use; `colours`
+    names the picture's own for a person (a hex). `ground` is the picture's index that may be a shaped
+    piece's ground, which no row mentions: it counts as one only when the rows fit better that way.
+    When the picture shows only part of the chart, `size` is the whole chart's (height, width) and `shown`
+    where the part is, for row 1 at each corner. `unread` rows are there but nobody could read them.
+    `expected` pairs colours that a hex or a code already pairs, and `hexed` are the key's colours that
+    have a hex; rows that only fit some other pairing are asked about."""
     height, width = size or picture.shape
-    window = shown or (slice(0, height), slice(0, width))
+    colours = colours or [str(i) for i in range(int(picture.max(initial=0)) + 1)]
     single, findings = _usable(rows, codes, height, unread)
     faults = {f.where.get("row") for f in findings}
     usable = [r for r in single if r["row"] not in faults]
-    whole = _dimensions(rows, usable, height, width, background, unread)
-    if whole is not None:
-        return Comparison([*findings, whole], row1)
-    # Every corner is tried, the stated one first, so that it wins a tie: a symmetric chart fits two.
-    fits = [
-        _fit(picture, usable, codes, c, background, height, width, window)
-        for c in sorted(CORNERS, key=lambda c: c != row1)
-    ]
-    stated = fits[0]
+    expected = expected or {}
+    if tall := _height(rows, height, unread):
+        return Comparison([f for f in findings if f.code == "src.total"] + [tall], pairing=expected)
+    chart = _Chart(picture, codes, height, width, shown, expected, hexed)
+    grounds = [None] if ground is None else [None, ground]
+    stated = max((_fit(chart, usable, Layout(row1), g, True) for g in grounds), key=_worth)
     seen = len(stated.exact) + len(stated.differ) + len(stated.unfit)
     if not seen:
-        return Comparison(findings, row1)
-    best = max(fits, key=lambda f: (len(f.exact), f.alike))
-    likeliest = max(fits, key=lambda f: f.alike)
-    if len(best.exact) > len(stated.exact) and best.alike * 2 >= seen:
+        return Comparison(findings, pairing=expected)
+    if stated.ground is None and (wide := _width(usable, width)):
+        return Comparison([*findings, wide], pairing=expected)
+
+    # Every other way to lay the rows, the likeliest mistake first, so that it wins a tie.
+    corners = [c for c in CORNERS if c != row1]
+    layouts = [Layout(row1), *map(Layout, corners), *(Layout(c, turns=False) for c in (row1, *corners))]
+    fits = [
+        _fit(chart, usable, layout, g, by_hex)
+        for by_hex in ((True, False) if expected else (True,))
+        for layout in layouts
+        for g in grounds
+    ]
+    best = max(fits, key=_worth)
+    # One misreading of the whole chart, only when it explains most of what the stated reading leaves
+    # over: rows read one way agree with half of any corner.
+    if len(best.exact) * 2 > seen + len(stated.exact):
+        whole = _whole_asks(best, stated, row1, seen, chart, colours)
+        return Comparison([*findings, *whole], pairing={**best.pairing, **expected}, ground=best.ground)
+    likeliest = max(fit.alike for fit in fits)
+    if likeliest * 2 < seen:
         message = (
-            f"The rows match the picture better if row 1 starts at the {best.corner.replace('-', ' ')}: "
-            f"{len(best.exact)} of {seen} rows match exactly from there, and {len(stated.exact)} from the "
-            f"{row1.replace('-', ' ')}."
-        )
-        where = {"corner": best.corner}
-        return Comparison([*findings, _ask("src.corner", message, **where)], best.corner, [], best.pairing)
-    if likeliest.alike * 2 < seen:
-        message = (
-            f"The rows and the picture don't look like the same chart: at most {likeliest.alike} of {seen} "
+            f"The rows and the picture don't look like the same chart: at most {likeliest} of {seen} "
             "rows are close, whichever corner row 1 starts in."
         )
-        return Comparison([*findings, _ask("src.unrelated", message)], row1)
-    findings += _row_asks(picture, usable, codes, stated, height, width, window)
+        return Comparison([*findings, _ask("src.unrelated", message)], pairing=expected)
+    findings += _row_asks(chart, usable, stated)
     findings.sort(key=lambda f: f.where.get("row", 0))
+    findings += _shared(stated, chart, colours)
     compared = sorted([*stated.exact, *stated.differ, *stated.unfit])
-    return Comparison(findings, row1, compared, stated.pairing)
+    return Comparison(findings, compared, stated.pairing, stated.ground)
+
+
+def _worth(fit: _Fit) -> tuple[int, int]:
+    return len(fit.exact), fit.alike
+
+
+def _whole_asks(best: _Fit, stated: _Fit, row1: str, seen: int, chart: _Chart, colours) -> list[Finding]:
+    """What is different about the reading that fits: the corner, the direction, or the colours."""
+    out = []
+    n, was = len(best.exact), len(stated.exact)
+    start = _words(best.layout.corner)
+    score = f"{n} of {seen} rows match exactly that way, and {was} from the {_words(row1)}"
+    if not best.layout.turns:
+        way = "right to left" if best.layout.leftward(1) else "left to right"
+        message = f"The rows match the picture if every row is read {way}, starting at the {start}: {score}."
+        out.append(_ask("src.direction", message, corner=best.layout.corner, every_row=way))
+    elif best.layout.corner != row1:
+        message = f"The rows match the picture better if row 1 starts at the {start}: {score}."
+        out.append(_ask("src.corner", message, corner=best.layout.corner))
+    crossed = {g: k for g, k in best.pairing.items() if chart.expected.get(g, k) != k}
+    if crossed:
+        told = " and ".join(
+            f"{chart.codes[k]} where the picture has {colours[g]}" for g, k in crossed.items()
+        )
+        key = " and ".join(f"{colours[g]} is {chart.codes[chart.expected[g]]}" for g in crossed)
+        out.append(
+            _ask("src.colours", f"The rows say {told}, but by the key {key}.", codes=_codes(crossed, chart))
+        )
+    return out + ([] if crossed else _shared(best, chart, colours))
+
+
+def _codes(pairing: dict[int, int], chart: _Chart) -> list[str]:
+    return sorted({chart.codes[k] for k in pairing.values()})
+
+
+def _shared(fit: _Fit, chart: _Chart, colours: list[str]) -> list[Finding]:
+    """Colours the picture tells apart and the rows do not."""
+    by_code: dict[int, list[int]] = {}
+    for g, k in fit.pairing.items():
+        by_code.setdefault(k, []).append(g)
+    return [
+        _ask(
+            "src.colours",
+            f"The picture has {' and '.join(colours[g] for g in several)} where the rows say {chart.codes[k]}.",
+            codes=[chart.codes[k]],
+        )
+        for k, several in sorted(by_code.items())
+        if len(several) > 1
+    ]
 
 
 def _usable(rows: list[dict], codes: list[str], height: int, unread: int) -> tuple[list[dict], list[Finding]]:
@@ -128,10 +228,12 @@ def _usable(rows: list[dict], codes: list[str], height: int, unread: int) -> tup
     for n, times in sorted(printed.items()):
         if times > 1:
             findings.append(_ask("src.row", f"Row {n} is written {times} times.", row=n))
+        elif n > height:
+            findings.append(_ask("src.row", f"Row {n} is past the picture's {height} rows.", row=n))
     missing = [n for n in range(1, height + 1) if n not in printed]
-    if height in printed and len(missing) > unread:
+    if len(missing) > unread:
         findings += [_ask("src.row", f"Row {n} isn't among the written rows.", row=n) for n in missing]
-    single = [r for r in rows if printed[r["row"]] == 1]
+    single = [r for r in rows if printed[r["row"]] == 1 and r["row"] <= height]
     for r in single:
         total, stated = _sum(r), r.get("total")
         unknown = [code for code, _ in r["runs"] if code not in codes]
@@ -144,87 +246,108 @@ def _usable(rows: list[dict], codes: list[str], height: int, unread: int) -> tup
     return single, findings
 
 
-def _dimensions(rows, usable, height: int, width: int, background: int | None, unread: int) -> Finding | None:
-    """One size for the picture and another for the words, whatever the rows say cell by cell."""
-    last = max((r["row"] for r in rows), default=0)
-    if last > height or (last and last < height and height - len({r["row"] for r in rows}) > unread):
-        message = f"The pattern writes {last} rows, but the picture has {height}."
-        return _ask("src.dimensions", message)
-    off = {_sum(r) - width for r in usable}
-    if background is None and len(usable) > 1 and len(off) == 1 and off != {0}:
-        by = off.pop()
-        message = (
-            f"Every written row is {_stitches(abs(by))} {'longer' if by > 0 else 'shorter'} than the "
-            f"picture, which is {width} wide."
-        )
+def _height(rows: list[dict], height: int, unread: int) -> Finding | None:
+    """Another number of rows than the picture's. One row number read wrong leaves its own number out, so
+    it is that row's question and not this one."""
+    numbers = {r["row"] for r in rows}
+    if not numbers:
+        return None
+    past = [n for n in numbers if n > height]
+    missing = height - len(numbers) + len(past)
+    misread = past and len(past) <= missing and len(past) * 4 <= len(numbers)
+    short = not past and height not in numbers and missing > unread
+    if (past and not misread) or short:
+        message = f"The pattern writes {max(numbers)} rows, but the picture has {height}."
         return _ask("src.dimensions", message)
     return None
 
 
-def _fit(picture, rows, codes, corner, background, height, width, window) -> _Fit:
-    """The rows laid on the picture with row 1 at this corner, and its colours paired with the key's by
-    which code the rows put on most of each one's cells."""
+def _width(usable: list[dict], width: int) -> Finding | None:
+    off, many = Counter(_sum(r) - width for r in usable).most_common(1)[0]
+    if off == 0 or len(usable) < 2 or many * 2 <= len(usable):
+        return None
+    which = "Every written row is" if many == len(usable) else f"{many} of {len(usable)} written rows are"
+    message = (
+        f"{which} {_stitches(abs(off))} {'longer' if off > 0 else 'shorter'} than the picture, which is "
+        f"{width} wide."
+    )
+    return _ask("src.dimensions", message)
+
+
+def _fit(chart: _Chart, rows: list[dict], layout: Layout, ground: int | None, by_hex: bool) -> _Fit:
+    """The rows laid on the picture this way, and its colours paired with the key's: as expected
+    (`by_hex`), and otherwise by which code the rows put on most of each one's cells."""
+    picture, codes = chart.picture, chart.codes
     index = {c: i for i, c in enumerate(codes)}
-    ys, xs = window
-    laid = np.full((height, width), -1)
-    lines: dict[int, int] = {}  # row number -> grid row
+    ys, xs = chart.window(layout.corner)
+    laid = np.full((chart.height, chart.width), -1)
+    lines: dict[int, int] = {}  # row number -> line of the picture
     unfit: dict[int, int] = {}
     for r in rows:
-        y = grid_row(r["row"], height, corner)
+        y = layout.y(r["row"], chart.height)
         if not ys.start <= y < ys.stop:
             continue
-        cells = [index[c] for c, n in r["runs"] for _ in range(int(n))]
-        if reads_right_to_left(r["row"], corner):
-            cells.reverse()
-        columns = np.arange(width)
-        if background is not None and len(cells) != width:
-            columns = np.flatnonzero(picture[y - ys.start] != background) + xs.start
-        if len(columns) != len(cells):
+        columns = np.arange(chart.width)
+        if ground is not None and _sum(r) != chart.width:
+            columns = np.flatnonzero(picture[y - ys.start] != ground) + xs.start
+        if len(columns) != _sum(r):  # before the runs are written out: a misread count can be a million
             unfit[r["row"]] = len(columns)
             continue
+        cells = [index[c] for c, n in r["runs"] for _ in range(int(n))]
+        if layout.leftward(r["row"]):
+            cells.reverse()
         laid[y, columns] = cells
         lines[r["row"]] = y - ys.start
     laid = laid[ys, xs]
-    pairing: dict[int, int] = {}
-    votes = {}
-    for g in np.unique(picture):
-        under = laid[(picture == g) & (laid >= 0)]
-        if under.size and g != background:
-            count = np.bincount(under, minlength=len(codes))
-            pairing[int(g)] = int(count.argmax())
-            votes[int(g)] = int(count.max())
-    # A colour drawn only where a row was misread takes that row's code. When the key has one code to
-    # spare and the picture one colour too many, they are each other's.
-    twice = [g for g, k in pairing.items() if any(pairing[o] == k and votes[o] > votes[g] for o in pairing)]
-    spare = set(range(len(codes))) - set(pairing.values())
-    if len(twice) == len(spare) == 1:
-        pairing[twice[0]] = spare.pop()
+    pairing = _pair(chart, laid, ground, chart.expected if by_hex else {})
     drawn = np.array([pairing.get(g, -1) for g in range(int(picture.max(initial=0)) + 1)])[picture]
     exact, differ, alike = [], [], 0
     for n, y in lines.items():
-        said = laid[y] >= 0
-        # A shaped row says nothing about the ground, but a stitch drawn there would be one it missed.
-        same = np.where(said, drawn[y] == laid[y], drawn[y] < 0)
+        same = (laid[y] < 0) | (drawn[y] == laid[y])  # a shaped row says nothing about the ground
         (exact if same.all() else differ).append(n)
         alike += same.mean() >= ALIKE
-    return _Fit(corner, pairing, exact, differ, unfit, alike)
+    return _Fit(layout, ground, pairing, exact, differ, unfit, alike)
 
 
-def _row_asks(picture, rows, codes, fit: _Fit, height, width, window) -> list[Finding]:
-    ys, xs = window
+def _pair(chart: _Chart, laid: np.ndarray, ground: int | None, known: dict[int, int]) -> dict[int, int]:
+    pairing: dict[int, int] = {}
+    votes = {}
+    for g in np.unique(chart.picture):
+        g = int(g)
+        under = laid[(chart.picture == g) & (laid >= 0)]
+        if g == ground or not (under.size or g in known):
+            continue
+        count = np.bincount(under, minlength=len(chart.codes)) if under.size else np.zeros(1, dtype=int)
+        pairing[g] = known.get(g, int(count.argmax()))
+        votes[g] = int(count.max())
+    # A colour drawn only where a row was misread takes that row's code. When the key has one code to
+    # spare, with no hex to say otherwise, and the picture one colour too many, they are each other's.
+    twice = [
+        g
+        for g, k in pairing.items()
+        if g not in known and any(pairing[o] == k and votes[o] > votes[g] for o in pairing)
+    ]
+    spare = set(range(len(chart.codes))) - set(pairing.values())
+    if len(twice) == len(spare) == 1 and not spare & chart.hexed:
+        pairing[twice[0]] = spare.pop()
+    return pairing
+
+
+def _row_asks(chart: _Chart, rows: list[dict], fit: _Fit) -> list[Finding]:
+    ys, xs = chart.window(fit.layout.corner)
     by_number = {r["row"]: r for r in rows}
     out = []
     for n, wanted in fit.unfit.items():
         message = f"Row {n} is written as {_stitches(_sum(by_number[n]))}, but drawn as {wanted}."
         out.append(_ask("src.row", message, row=n))
     for n in fit.differ:
-        line = picture[grid_row(n, height, fit.corner) - ys.start]
-        cells = [fit.pairing[int(g)] for g in line if int(g) in fit.pairing]
-        if reads_right_to_left(n, fit.corner):
+        line = chart.picture[fit.layout.y(n, chart.height) - ys.start]
+        cells = [fit.pairing.get(int(g), -1) for g in line if int(g) != fit.ground]
+        if fit.layout.leftward(n):
             cells.reverse()
         words = ", ".join(f"{count} {code}" for code, count in by_number[n]["runs"])
-        part = " in the part shown" if (xs.start, xs.stop) != (0, width) else ""
-        message = f"Row {n} is drawn as {_runs(cells, codes)}{part} and written as {words}."
+        part = " in the part shown" if (xs.start, xs.stop) != (0, chart.width) else ""
+        message = f"Row {n} is drawn as {_runs(cells, chart.codes)}{part} and written as {words}."
         out.append(_ask("src.row", message, row=n))
     return out
 
@@ -237,32 +360,37 @@ def _warn(code: str, message: str, /, **where) -> Finding:
 
 
 def edge_warning(
-    bbox: tuple[int, int, int, int], size: tuple[int, int], pitch: tuple[float, float]
+    image: np.ndarray, bbox: tuple[int, int, int, int], pitch: tuple[float, float]
 ) -> Finding | None:
-    """The grid runs to the edge of the page image, so there may be more of it. All in pixels."""
+    """The grid runs to the edge of the page image (RGB), so there may be more of it. A cut goes through a
+    cell as often as along a line, so what lies past the last line counts when it is narrower than a cell
+    and is not blank margin."""
+    height, width = image.shape[:2]
     x0, y0, x1, y1 = bbox
-    width, height = size
-    near_x, near_y = pitch[0] / 4, pitch[1] / 4
-    sides = [
-        name
-        for name, touches in (
-            ("left", x0 <= near_x),
-            ("top", y0 <= near_y),
-            ("right", x1 >= width - 1 - near_x),
-            ("bottom", y1 >= height - 1 - near_y),
-        )
-        if touches
-    ]
-    # All four is a picture cropped to its chart on purpose.
-    if not sides or len(sides) == 4:
+    dx, dy = pitch
+    past = {
+        "left": (x0, dx, image[y0:y1, : max(x0 - 1, 0)]),
+        "top": (y0, dy, image[: max(y0 - 1, 0), x0:x1]),
+        "right": (width - 1 - x1, dx, image[y0:y1, x1 + 2 :]),
+        "bottom": (height - 1 - y1, dy, image[y1 + 2 :, x0:x1]),
+    }
+    flush = [side for side, (gap, _, _) in past.items() if gap <= FLUSH]
+    if len(flush) == 4:  # a picture cropped to its chart on purpose
         return None
-    where = " and ".join(sides)
-    message = f"The chart runs to the {where} edge of the picture, so part of it may be cut off."
-    return _warn("src.edge", message, sides=sides)
+    cut = [
+        side
+        for side, (gap, cell, strip) in past.items()
+        if side in flush or (gap < cell and strip.size and int(strip.min()) < BLANK)
+    ]
+    if not cut:
+        return None
+    message = f"The chart runs to the {' and '.join(cut)} edge of the picture, so part of it may be cut off."
+    return _warn("src.edge", message, sides=cut)
 
 
 def small_colour_warnings(picture: np.ndarray, palette: list[dict], named: set[str]) -> list[Finding]:
-    """Colours on only a handful of cells. `named` codes are used by the written rows, so they are real."""
+    """Colours on only a handful of cells. `named` codes are in the key or the written rows, so they are
+    real."""
     if picture.size < SMALL_CHART:
         return []
     cells = np.bincount(picture.ravel(), minlength=len(palette))
@@ -279,6 +407,8 @@ def size_warning(
     width: int, height: int, per_inch: tuple[float, float], stated: tuple[float, float]
 ) -> Finding | None:
     """The printed size (inches) against the cells and the gauge (stitches and rows to the inch)."""
+    if min(per_inch) <= 0:
+        return None
     made = width / per_inch[0], height / per_inch[1]
 
     def fits(size):

@@ -473,7 +473,7 @@ def test_a_row_the_reader_gave_up_on_is_counted_and_left_out(tmp_path):
 
     src, prose = readings(tmp_path, unread)
     result = importers.import_file(src, prose=prose)
-    assert result.record["rows_unread"] == 1 and result.record["rows_total"] == 7
+    assert result.record["rows_unread"] == 1 and result.record["rows_total"] == 8
     assert "1 couldn't be read" in result.meta["cross_check"]
     assert np.array_equal(result.grid, CHART)
 
@@ -517,3 +517,237 @@ def test_a_shaped_piece_is_compared_off_its_ground(tmp_path):
     prose["palette"].append({"code": "N", "name": "Nothing", "hex": "#7878c8"})
     listed = importers.import_file(src, prose=prose)
     assert listed.codes == [*CODES, "N"] and listed.findings == []
+
+
+def coded_toml(tmp_path, order):
+    hexes = {"K": "#1e4d3a", "W": "#f2e8d5", "R": "#d92b1b"}
+    path = tmp_path / "palette.toml"
+    path.write_text("".join(f'[[colors]]\ncode = "{c}"\nname = "{c}"\nhex = "{hexes[c]}"\n' for c in order))
+    return path
+
+
+def names(result):
+    return [[result.codes[i] for i in line] for line in result.grid]
+
+
+@pytest.mark.parametrize("source", ["auto", "written", "grid"])
+@pytest.mark.parametrize("order", ["KWR", "WKR", "RWK"])
+def test_a_palette_in_another_order_than_the_key_keeps_every_colour(tmp_path, order, source):
+    src, prose = readings(tmp_path)
+    result = importers.import_file(
+        src, prose=prose, palette_toml=coded_toml(tmp_path, order), rows_source=source
+    )
+    assert result.findings == [] and names(result) == [[CODES[i] for i in line] for line in CHART]
+    hexes = dict(zip(result.codes, result.hexes, strict=True))
+    assert hexes == {"K": "#1e4d3a", "W": "#f2e8d5", "R": "#d92b1b"}
+
+
+def test_a_strip_with_a_palette_in_another_order_keeps_the_rows_it_does_not_show(tmp_path):
+    src, prose = readings(tmp_path)
+    draw(CHART[5:]).save(src)
+    prose["chart"]["pages"] = [{"page": 1, "rows": [1, 3], "cols": [1, 12]}]
+    prose["written_rows"][1]["runs"] = [["K", 13]]  # row 2 is in the picture whole, so its count can be off
+    del prose["written_rows"][1]["total"]
+    result = importers.import_file(src, prose=prose, palette_toml=coded_toml(tmp_path, "WKR"))
+    assert names(result) == [[CODES[i] for i in line] for line in CHART]
+    report = importers.report_md(result, tmp_path, "Chart")
+    assert "as drawn where the picture shows it, and as written elsewhere" in report
+
+
+def test_a_strip_of_columns_is_never_half_of_each_reading(tmp_path):
+    src, prose = readings(tmp_path, recolour)
+    draw(CHART[:, 6:]).save(src)
+    prose["chart"]["pages"] = [{"page": 1, "rows": [1, 8], "cols": [1, 6]}]
+    with pytest.raises(ValueError, match="only part of each row.* row 2"):
+        importers.import_file(src, prose=prose)
+    assert importers.import_file(src, prose=prose, rows_source="written").width == 12
+    src, prose = readings(tmp_path)
+    draw(CHART[:, 6:]).save(src)
+    prose["chart"]["pages"] = [{"page": 1, "rows": [1, 8], "cols": [1, 6]}]
+    assert np.array_equal(importers.import_file(src, prose=prose).grid, CHART)
+
+
+def test_a_strip_from_another_corner_names_the_corner(tmp_path):
+    src, prose = readings(tmp_path)
+    prose["written_rows"] = written(CHART, "top-right")
+    draw(CHART[:6]).save(src)
+    prose["chart"]["pages"] = [{"page": 1, "rows": [1, 6], "cols": [1, 12]}]
+    with pytest.raises(ValueError, match="starts at the top right.*chart.row1"):
+        importers.import_file(src, prose=prose)
+
+
+def test_written_rows_from_another_corner_are_never_written_mirrored(tmp_path):
+    src, prose = readings(tmp_path)
+    prose["written_rows"] = written(CHART, "bottom-left")
+    result = importers.import_file(src, prose=prose)
+    assert np.array_equal(result.grid, CHART) and [f.code for f in result.findings] == ["src.corner"]
+    assert "set `chart.row1`" in importers.report_md(result, tmp_path, "Chart")
+    with pytest.raises(ValueError, match="chart.row1"):
+        importers.import_file(src, prose=prose, rows_source="written")
+
+
+def test_a_size_question_still_imports_the_picture_whatever_its_colours(tmp_path):
+    src, prose = readings(tmp_path)
+    rgb = np.array([[30, 77, 58], [242, 232, 213], [217, 43, 27], [90, 90, 220]], dtype=np.uint8)
+    taller = np.vstack([np.full((1, 12), 3), CHART])
+    Image.fromarray(rgb[taller]).save(src)
+    prose["chart"].pop("height")
+    result = importers.import_file(src, prose=prose)
+    assert [f.code for f in result.findings] == ["src.dimensions"] and result.height == 9
+    assert len(set(result.hexes)) == 4 and any("couldn't be matched" in w for w in result.warnings)
+
+
+def test_a_picture_read_too_wide_gives_way_to_rows_that_fill_the_stated_size(tmp_path):
+    src, prose = readings(tmp_path)
+    draw(np.pad(CHART, ((0, 0), (1, 0)))).save(src)
+    result = importers.import_file(src, prose=prose, rows_source="written")
+    assert (result.width, [f.code for f in result.findings]) == (12, ["src.dimensions"])
+    assert names(result) == [[CODES[i] for i in line] for line in CHART]
+
+
+def record_of(tmp_path, change):
+    src, prose = readings(tmp_path, change)
+    return importers.import_file(src, prose=prose).record
+
+
+def test_the_record_claims_only_what_was_compared(tmp_path):
+    def every_total_off(rows):
+        for r in rows:
+            r["total"] += 1
+
+    r = record_of(tmp_path, every_total_off)
+    assert (r["check"], r["rows_checked"], r["rows_disagree"]) == ("stopped", 0, list(range(1, 9)))
+    r = record_of(tmp_path, lambda rows: rows.pop(3))
+    assert (r["rows_checked"], r["rows_total"], r["rows_disagree"]) == (7, 7, [4])
+    r = record_of(tmp_path, lambda rows: rows.__setitem__(slice(None), [{"row": 3, "error": "refused"}] * 8))
+    assert (r["check"], r["rows_total"], r["rows_unread"]) == ("stopped", 8, 8)
+
+
+def test_a_drawing_on_the_ground_of_a_shaped_row_is_asked_about(tmp_path):
+    from test_evidence import shaped
+
+    from graphghan import evidence
+
+    picture = shaped()
+    rows = written(picture, codes=[*CODES, "N"], skip=3)
+    full = next(r for r in rows if r["total"] == 12)
+    y = 8 - full["row"]
+    picture[y, 0] = 1  # one more stitch than the row says
+    c = evidence.compare(picture, rows, CODES, "bottom-right", ground=3)
+    assert [(f.code, f.where) for f in c.findings] == [("src.row", {"row": full["row"]})]
+
+
+@pytest.mark.parametrize(
+    "change,says",
+    [
+        ({"written_rows": [{"row": 1, "runs": [["K", 1]], "total": "12 sts"}]}, "total '12 sts'"),
+        ({"chart": {"pages": [{"rows": [1], "cols": [1, 2]}]}}, "chart.pages[0].rows"),
+        ({"chart": {"pages": "all"}}, "chart.pages[0]"),
+    ],
+)
+def test_a_prose_document_with_a_wrong_value_is_refused_in_words(change, says):
+    from graphghan.prose import check_prose
+
+    assert any(says in p for p in check_prose({"schema": "graphghan-import/1", **change}))
+
+
+def test_a_gauge_of_nothing_gives_no_size_warning(tmp_path):
+    src, prose = readings(tmp_path)
+    prose["gauge"] = {"stitches": 0.00001, "rows": 16, "over": {"value": 4, "unit": "in"}}
+    prose["finished_size"] = {"width": 40, "height": 50, "unit": "in"}
+    assert importers.import_file(src, prose=prose).findings == []
+
+
+def test_a_picture_of_a_grid_warns_about_its_edge_and_a_stray_colour(tmp_path):
+    """The warnings reach the import from the page it read."""
+    cells = np.kron(CHART, np.ones((3, 3), int))
+    cells[10, 10:13] = 3
+    rgb = np.array([[30, 77, 58], [242, 232, 213], [217, 43, 27], [90, 90, 220]], dtype=np.uint8)
+    size = 24
+    img = np.asarray(Image.fromarray(rgb[cells]).resize((36 * size, 24 * size), Image.NEAREST)).copy()
+    img[::size] = img[:, ::size] = 0
+    paper = np.full((24 * size + 201, 36 * size + 101, 3), 255, dtype=np.uint8)
+    paper[100 : 100 + 24 * size, 100 : 100 + 36 * size] = img
+    paper[100 + 24 * size, 100:] = 0
+    src = tmp_path / "page.png"
+    Image.fromarray(paper).save(src)
+    result = importers.import_file(src)
+    assert (result.width, result.height) == (36, 24)
+    assert [f.code for f in result.findings] == ["src.edge", "src.small-colour"]
+    boxed = importers.import_file(src, box=(0.0, 0.0, 1.0, 1.0))
+    assert [f.code for f in boxed.findings] == ["src.small-colour"]
+
+
+@pytest.mark.parametrize("source", ["auto", "written"])
+def test_a_file_with_codes_of_its_own_takes_the_rows_by_colour(tmp_path, source):
+    """An OXS whose floss numbers are no codes, and a palette file in other letters than the key."""
+    src, prose = readings(tmp_path)
+    toml = tmp_path / "palette.toml"
+    toml.write_text(
+        "".join(
+            f'[[colors]]\ncode = "{c}"\nname = "{n}"\nhex = "{h}"\n'
+            for c, n, h in (("Y", "Red", "#d92b1b"), ("Q", "Green", "#1e4d3a"), ("Z", "Cream", "#f2e8d5"))
+        )
+    )
+    result = importers.import_file(src, prose=prose, palette_toml=toml, rows_source=source)
+    assert result.findings == [] and names(result) == [["QZY"[i] for i in line] for line in CHART]
+
+
+def test_a_strip_stops_on_a_question_about_the_whole_chart(tmp_path):
+    src, prose = readings(tmp_path)
+    draw((np.indices((4, 12)).sum(axis=0) // 2) % 3).save(src)
+    prose["chart"]["pages"] = [{"page": 1, "rows": [1, 4], "cols": [1, 12]}]
+    with pytest.raises(ValueError, match="same chart.*--rows written or --rows grid"):
+        importers.import_file(src, prose=prose)
+    assert importers.import_file(src, prose=prose, rows_source="written").height == 8
+
+
+def test_the_ground_the_prose_names_is_found_a_shade_off(tmp_path):
+    from test_evidence import shaped
+
+    picture = shaped()
+    picture[0, 0] = picture[7, 0] = 0  # two corners are stitches, so only the prose can name the ground
+    rgb = np.array([[30, 77, 58], [242, 232, 213], [217, 43, 27], [120, 120, 200]], dtype=np.uint8)
+    src, prose = readings(tmp_path)
+    Image.fromarray(rgb[picture]).save(src)
+    prose["written_rows"] = written(picture, codes=[*CODES, "N"], skip=3)
+    prose["chart"] = {"row1": "bottom-right", "no_stitch": "#7878c9"}
+    result = importers.import_file(src, prose=prose)
+    assert result.findings == [] and result.palette[3]["use"] == "no stitch"
+
+
+def test_a_key_colour_is_no_stray_and_its_shade_is_mentioned(tmp_path):
+    cells = np.zeros((20, 30), dtype=int)
+    cells[3, 3:6] = 1
+    src, prose = readings(tmp_path)
+    result = importers.ImportResult(
+        cells, importers._entries_from_hexes(["#1e4d3a", "#f2e8d5"]), "x.pdf", "pdf"
+    )
+    key = [{"code": "K", "name": "Green", "hex": "#1e4d3a"}, {"code": "W", "name": "Cream", "hex": "#f4eadf"}]
+    assert [f.code for f in importers._likely_mistakes(result, {})] == ["src.small-colour"]
+    prose = {"palette": key, "written_rows": written(cells, codes=["K", "W"])}
+    importers.apply_prose(result, prose)
+    assert importers._likely_mistakes(result, {"palette": key}) == []
+    assert any("W is #f4eadf, the chart shows #f2e8d5" in w for w in result.warnings)
+
+
+def test_a_row_nobody_could_read_in_the_middle_does_not_stop_the_check(tmp_path):
+    def unread(rows):
+        rows[3] = {"row": 4, "error": "refused"}
+
+    r = record_of(tmp_path, unread)
+    assert (r["check"], r["rows_checked"], r["rows_total"], r["rows_unread"]) == ("finished", 8, 8, 1)
+    assert r["rows_disagree"] == []
+
+
+def test_the_key_names_the_colours_of_a_palette_file(tmp_path):
+    src, prose = readings(tmp_path)
+    result = importers.import_file(src, prose=prose, palette_toml=coded_toml(tmp_path, "WKR"))
+    assert [p["name"] for p in result.palette] == ["Colour W", "Colour K", "Colour R"]
+
+
+def test_a_size_is_width_by_height(tmp_path):
+    src, prose = readings(tmp_path)
+    prose["gauge"] = {"stitches": 1, "rows": 0.5, "over": {"value": 4, "unit": "in"}}
+    prose["finished_size"] = {"width": 48, "height": 64, "unit": "in"}
+    assert importers.import_file(src, prose=prose).findings == []
