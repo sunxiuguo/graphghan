@@ -114,8 +114,11 @@ import GraphghanCore
     /// #79: every tap used to save in time proportional to the event log, because the events were
     /// a to-many array on the project and each insert maintained the inverse. A ratio, not a
     /// threshold, so the test means the same thing on a laptop, a CI runner and a phone. Each side is
-    /// the best of three: a busy runner can only make a window slower, and one hiccup in a single
-    /// window was enough to double it (#153).
+    /// the best of three, because a busy runner can only make a window slower.
+    ///
+    /// Every window works in a context of its own, as after a launch. A context keeps hold of the events
+    /// it wrote and its saves slow down with them, about half a microsecond each on a CI runner. In one
+    /// context that alone came to twice the time at 2,000 events, right at the limit (#153).
     @Test func applyCostDoesNotGrowWithTheEventLog() async throws {
         let h = try await makeHarness()
         let craigh = try TestFixtures.data("craigh-na-dun.chart.json")
@@ -124,16 +127,21 @@ import GraphghanCore
         let p = try await h.service.startProject(manifest: manifest, chart: manifest.charts[0], title: "growth")
         let seq = try await h.service.sequence(for: p)
         try h.service.setCountStep(.wholeRun, for: p)   // one event per tap, no counting inside fills
-        func advance(_ n: Int) -> Double {
+        let id = p.id
+        func advance(_ n: Int) throws -> Double {
+            let service = ProjectService(context: ModelContext(h.context.container), charts: h.service.charts,
+                                         rows: h.service.rows, patterns: h.service.patterns)
+            let project = try #require(try service.project(id: id))
             let t = DispatchTime.now().uptimeNanoseconds
-            for _ in 0..<n { _ = h.service.apply(.advance, to: p, in: seq) }
+            for _ in 0..<n { _ = service.apply(.advance, to: project, in: seq) }
             return Double(DispatchTime.now().uptimeNanoseconds - t) / 1_000_000
         }
-        func best() -> Double { (0..<3).map { _ in advance(200) }.min() ?? .infinity }
-        _ = advance(200)                 // warm up and reach ~200 events
-        let early = best()               // events 200 → 800
-        _ = advance(1200)                // → 2,000
-        let late = best()                // events 2,000 → 2,600
+        func best() throws -> Double { try (0..<3).map { _ in try advance(200) }.min() ?? .infinity }
+        _ = try advance(200)                 // warm up and reach ~200 events
+        let early = try best()               // events 200 → 800
+        _ = try advance(1200)                // → 2,000
+        let late = try best()                // events 2,000 → 2,600
+        print("Measured: 200 taps took \(early) ms at 200 events and \(late) ms at 2,000")
         #expect(try h.service.events(for: p).count == 2600)
         #expect(late <= early * 2, "200 taps took \(early) ms at 200 events and \(late) ms at 2,000")
     }
