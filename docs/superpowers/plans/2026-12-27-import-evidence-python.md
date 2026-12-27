@@ -31,6 +31,22 @@
 5. **A size is off when either side differs by more than 10% and by more than an inch.** Spec §12 question 2 is open, so it is one constant, `SIZE_TOLERANCE`, and only a `warn`.
 6. **A colour covers "a handful" at 6 cells or fewer** when the chart has at least 400.
 
+## What the build changed
+
+A fresh review of the branch found cases these decisions got wrong, so the code differs in this:
+
+- Decision 1: another corner is named only when it explains more than half of the rows the stated one
+  leaves over. Rows that are all read one way match half of any corner; they get a code of their own,
+  `src.direction`.
+- Decision 3: `src.colours` is new. It asks when the picture has two colours where the rows give one
+  code, or when the rows name a colour otherwise than the key's hex does.
+- Decision 4: colours pair by code or by hex first, and by the rows only where neither says.
+- Task 1: a shaped piece's ground is one only when the rows fit better that way.
+- Task 2: `--rows written` refuses while the corner is in question, because the chart would be mirrored,
+  and a strip that shows only some columns of a row that differs stops the import.
+- Task 3: `import.json` holds a hash of the rows, and the record leaves the chart once the design changes.
+- Task 4: a picture cut through a cell warns too, unless what is left past the last line is blank.
+
 ## Review Focus
 
 1. A tapestry chart symmetric left to right with one misread row: `src.row` for that row, no corner. (Task 1)
