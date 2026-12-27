@@ -98,6 +98,7 @@ struct WrittenWorkScreen: View {
             Color.clear.frame(width: 44, height: 44)
         }
         .foregroundStyle(Color.ink)
+        .clearsWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }
