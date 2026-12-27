@@ -817,3 +817,22 @@ def test_a_coded_strip_takes_rows_in_a_colour_it_does_not_show(tmp_path):
     prose["chart"]["pages"] = [{"rows": [1, 2], "cols": [1, 12]}]
     result = importers.import_file(csv, prose=prose, palette_toml=toml)
     assert names(result) == [[CODES[i] for i in line] for line in CHART]
+
+
+@pytest.mark.parametrize("last", [{"row": 8, "error": "refused"}, "off"])
+def test_the_last_row_is_reached_when_it_was_asked_about_or_unread(tmp_path, last):
+    def change(rows):
+        if last == "off":
+            rows[7]["total"] += 1
+        else:
+            rows[7] = last
+
+    r = record_of(tmp_path, change)
+    assert (r["check"], r["rows_checked"], r["rows_total"]) == ("finished", 8, 8)
+
+
+def test_a_stated_size_that_is_not_the_pictures_is_mentioned(tmp_path):
+    src, prose = readings(tmp_path)
+    prose["chart"]["width"] = 13
+    result = importers.import_file(src, prose=prose)
+    assert result.width == 12 and any("13 x 8 cells and the picture has 12 x 8" in w for w in result.warnings)
