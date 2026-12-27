@@ -187,8 +187,8 @@ import Testing
 }
 
 /// What the reader counts as "the model is busy" and what it does not (#176). The typed case is
-/// how it is decided on the devices the app ships to; the text is a fallback for an iOS 27
-/// device, whose `LanguageModelError` CI's iOS 26 SDK cannot name.
+/// how it is decided on an iOS 26 device; the text is a fallback for an iOS 27 device, whose
+/// `LanguageModelError` the iOS 26 SDK cannot name.
 @Suite struct ModelErrorTests {
     struct Spelled: Error, CustomStringConvertible {
         let description: String

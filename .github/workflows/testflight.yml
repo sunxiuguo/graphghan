@@ -50,7 +50,9 @@ concurrency:
 permissions: {}
 
 env:
-  XCODE_VERSION: "26.2"
+  # Same pin as both macOS jobs in ci.yml: ship with the Xcode the tests ran on. App Store Connect
+  # refuses anything older than 27 from April 2027 (ITMS-90725).
+  XCODE_VERSION: "27.3"
   # Only for the very first build, before any ios-build-* tag exists: that one is OFFSET + run number.
   # Every later build is the newest tag plus one, so the manual and the automatic path share one
   # sequence whatever their run numbers are. App Store Connect needs unique and increasing, not
@@ -96,7 +98,7 @@ jobs:
     name: Archive and upload
     needs: decide
     if: ${{ needs.decide.outputs.ship == 'true' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     # contents: write exists only for the ios-build-N tag push.
     permissions:
@@ -329,7 +331,7 @@ jobs:
           {
             echo "### TestFlight run"; echo
             echo "- Build number: **$BUILD_NUM**"; echo "- Mode: $MODE"; echo "- Ref: \`$REF\`"; echo "- Trigger: $HOW"; echo
-            echo "Confirm the build appears in App Store Connect: Xcode 26's altool can report success for an upload that did not happen."
+            echo "Confirm the build appears in App Store Connect: altool can report success for an upload that did not happen."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Delete keychain and signing material
