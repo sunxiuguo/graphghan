@@ -71,16 +71,18 @@ def compare(
     background: int | None = None,
     size: tuple[int, int] | None = None,
     shown: tuple[slice, slice] | None = None,
+    unread: int = 0,
 ) -> Comparison:
     """Compare the picture with the written rows. `codes` is the key's, which the rows use; `background`
     is the picture's index for a shaped piece's ground, which no row mentions. When the picture shows
-    only part of the chart, `size` is the whole chart's (height, width) and `shown` where the part is."""
+    only part of the chart, `size` is the whole chart's (height, width) and `shown` where the part is.
+    `unread` rows are there but nobody could read them, so as many missing numbers are no question."""
     height, width = size or picture.shape
     window = shown or (slice(0, height), slice(0, width))
-    single, findings = _usable(rows, codes, height)
+    single, findings = _usable(rows, codes, height, unread)
     faults = {f.where.get("row") for f in findings}
     usable = [r for r in single if r["row"] not in faults]
-    whole = _dimensions(rows, usable, height, width, background)
+    whole = _dimensions(rows, usable, height, width, background, unread)
     if whole is not None:
         return Comparison([*findings, whole], row1)
     # Every corner is tried, the stated one first, so that it wins a tie: a symmetric chart fits two.
@@ -114,17 +116,16 @@ def compare(
     return Comparison(findings, row1, compared, stated.pairing)
 
 
-def _usable(rows: list[dict], codes: list[str], height: int) -> tuple[list[dict], list[Finding]]:
+def _usable(rows: list[dict], codes: list[str], height: int, unread: int) -> tuple[list[dict], list[Finding]]:
     """The rows that can be laid on a grid at all, once each, and what is wrong with the rest."""
     findings: list[Finding] = []
     printed = Counter(r["row"] for r in rows)
     for n, times in sorted(printed.items()):
         if times > 1:
             findings.append(_ask("src.row", f"Row {n} is written {times} times.", row=n))
-    last = max(printed, default=0)
-    for n in range(1, last):
-        if n not in printed and last <= height:
-            findings.append(_ask("src.row", f"Row {n} isn't among the written rows.", row=n))
+    missing = [n for n in range(1, height + 1) if n not in printed]
+    if height in printed and len(missing) > unread:
+        findings += [_ask("src.row", f"Row {n} isn't among the written rows.", row=n) for n in missing]
     single = [r for r in rows if printed[r["row"]] == 1]
     for r in single:
         total, stated = _sum(r), r.get("total")
@@ -138,10 +139,10 @@ def _usable(rows: list[dict], codes: list[str], height: int) -> tuple[list[dict]
     return single, findings
 
 
-def _dimensions(rows, usable, height: int, width: int, background: int | None) -> Finding | None:
+def _dimensions(rows, usable, height: int, width: int, background: int | None, unread: int) -> Finding | None:
     """One size for the picture and another for the words, whatever the rows say cell by cell."""
     last = max((r["row"] for r in rows), default=0)
-    if last and last != height:
+    if last > height or (last and last < height and height - len({r["row"] for r in rows}) > unread):
         message = f"The pattern writes {last} rows, but the picture has {height}."
         return _ask("src.dimensions", message)
     off = {_sum(r) - width for r in usable}

@@ -114,6 +114,8 @@ def check_prose(doc) -> list[str]:
         if not isinstance(r, dict):
             problems.append(f"written_rows[{i}] is not an object")
             continue
+        if r.get("error"):
+            continue  # a row its reader gave up on: counted as unread, never laid on the grid
         n = r.get("row")
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
             problems.append(f"written_rows[{i}].row {n!r} is not a positive integer")

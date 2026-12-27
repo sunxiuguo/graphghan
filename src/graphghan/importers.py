@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -535,7 +535,7 @@ def _match_by_rows(
     return warnings
 
 
-def _spare_code(taken: list[str]) -> str:
+def _spare_code(taken: Iterable[str]) -> str:
     used = {c.lower() for c in taken}
     return next(c for c in (_code(i) for i in range(26 * 27)) if c.lower() not in used)
 
@@ -587,7 +587,9 @@ def apply_prose(result: ImportResult, doc: dict, rows_source: str = "auto") -> N
     chart = doc.get("chart") or {}
     row1 = chart.get("row1", "bottom-right")
     result.meta["row1"] = row1
-    rows = doc.get("written_rows") or []
+    # A row its reader gave up on is left out and counted, as on the phone.
+    rows = [r for r in doc.get("written_rows") or [] if not r.get("error")]
+    result.meta["rows_unread"] = len(doc.get("written_rows") or []) - len(rows)
     if result.grid is None:
         if rows_source == "grid":
             return  # the caller asked for the grid and there is none: leave the no-grid result as it is
@@ -618,6 +620,10 @@ def _apply_rows(result, doc, rows, entries, clustered, rows_source) -> None:
     chart = doc.get("chart") or {}
     row1 = result.meta["row1"]
     width, height = chart.get("width") or result.width, chart.get("height") or result.height
+    if clustered and not entries:
+        # No key to go by: the rows' own codes are the names, and the picture gives each its colour.
+        used = dict.fromkeys(code for r in rows for code, _ in r["runs"])
+        entries = [{"code": c, "name": c, "hex": None, "yarn": {}, "use": ""} for c in used]
     codes = [e["code"] for e in entries] if entries else result.codes
     covered = _covered(doc, result, width, height)
     if covered is None:
@@ -626,7 +632,14 @@ def _apply_rows(result, doc, rows, entries, clustered, rows_source) -> None:
         covered = slice(0, height), slice(0, width)
     ground = _ground(result, chart.get("no_stitch")) if _narrower(rows, width) else None
     compared = ev.compare(
-        result.grid, rows, codes, row1, background=ground, size=(height, width), shown=covered
+        result.grid,
+        rows,
+        codes,
+        row1,
+        background=ground,
+        size=(height, width),
+        shown=covered,
+        unread=result.meta["rows_unread"],
     )
     if clustered and entries:
         if compared.pairing:
@@ -662,7 +675,10 @@ def _apply_rows(result, doc, rows, entries, clustered, rows_source) -> None:
 def _cross_check_line(record: dict) -> str:
     if record.get("problem"):
         return f"{record['rows_total']} written rows, not compared with the chart: {record['problem']}"
-    return f"{record['rows_total']} written rows, {len(record['rows_disagree'])} disagree with the chart"
+    unread = f", {record['rows_unread']} couldn't be read" if record["rows_unread"] else ""
+    return (
+        f"{record['rows_total']} written rows, {len(record['rows_disagree'])} disagree with the chart{unread}"
+    )
 
 
 def _record(result: ImportResult, rows: list[dict], readings, compared, rows_source: str) -> dict:
@@ -685,7 +701,7 @@ def _record(result: ImportResult, rows: list[dict], readings, compared, rows_sou
         "rows_checked": reached,
         "rows_total": len(rows),
         "rows_disagree": asked,
-        "rows_unread": 0,
+        "rows_unread": result.meta.get("rows_unread", 0),
         "gauge_printed": "gauge" in result.meta,
         "readings": readings,
         "rows_answered": asked if rows_source != "auto" else [],

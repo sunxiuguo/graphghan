@@ -465,3 +465,21 @@ def test_the_record_goes_with_the_chart_until_the_design_changes_it(tmp_path):
     design.write_text(design.read_text().replace("    return g, ", "    g.a[0, 0] = 1\n    return g, "))
     assert main(["render", str(folder)]) == 0
     assert "import" not in json.loads((folder / "dist" / "chart.json").read_text())["ext"]["graphghan"]
+
+
+def test_a_row_the_reader_gave_up_on_is_counted_and_left_out(tmp_path):
+    def unread(rows):
+        rows[7] = {"row": 0, "page": 1, "text": "Row 8: ...", "runs": [], "error": "refused"}
+
+    src, prose = readings(tmp_path, unread)
+    result = importers.import_file(src, prose=prose)
+    assert result.record["rows_unread"] == 1 and result.record["rows_total"] == 7
+    assert "1 couldn't be read" in result.meta["cross_check"]
+    assert np.array_equal(result.grid, CHART)
+
+
+def test_without_a_key_the_rows_name_the_pictures_colours(tmp_path):
+    src, prose = readings(tmp_path, recolour, codes=[])
+    result = importers.import_file(src, prose=prose)
+    assert sorted(result.codes) == sorted(CODES) and [f.where for f in result.findings] == [{"row": 2}]
+    assert np.array_equal([result.codes[i] for i in result.grid.ravel()], [CODES[i] for i in CHART.ravel()])
