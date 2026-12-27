@@ -1,0 +1,93 @@
+# TEMPORARY, removed before #269 is ready: compares the app built by Xcode 26.2 and 27.3 on the same
+# simulators, and runs the test suites optimised, which ci.yml never does.
+name: tmp-xcode27-look
+on: {pull_request: {branches: [main]}}
+permissions: {contents: read}
+jobs:
+  old-app:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: sudo xcode-select -s /Applications/Xcode_26.2.app
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with: {cache: true}
+      - name: Build
+        run: |
+          (cd ios && mise install -q && mise run generate)
+          xcodebuild -project ios/Graphghan.xcodeproj -scheme Graphghan -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ENABLE_DEBUG_DYLIB=NO \
+            build | tail -n 20
+          test "${PIPESTATUS[0]}" -eq 0
+          tar -C dd/Build/Products/Debug-iphonesimulator -cf old.tar Graphghan.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: old-app, path: old.tar, retention-days: 3}
+  look:
+    needs: old-app
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: sudo xcode-select -s /Applications/Xcode_27.3.app
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with: {cache: true}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: {name: old-app}
+      - name: Build the new app
+        run: |
+          (cd ios && mise install -q && mise run generate)
+          xcodebuild -project ios/Graphghan.xcodeproj -scheme Graphghan -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ENABLE_DEBUG_DYLIB=NO \
+            build | tail -n 20
+          test "${PIPESTATUS[0]}" -eq 0
+          mkdir -p old new && tar -C old -xf old.tar
+          cp -R dd/Build/Products/Debug-iphonesimulator/Graphghan.app new/
+          (cd ios && mise x -- xcodegen generate --quiet --spec ../.github/tmp-look/project.yml)
+      - name: Tour
+        run: |
+          xcrun simctl list devices available | sed -n 1,60p
+          udid() { xcrun simctl list devices available -j | jq -r --arg n "$1" '[.devices|to_entries[]|select(.key|test("iOS-27-2"))|.value[]|select(.name==$n)][0].udid'; }
+          for SPEC in "iPhone 17:iphone17" "iPad Pro 11-inch (M5):ipad" "iPhone Duo:duo"; do
+            U="$(udid "${SPEC%%:*}")"; [ "$U" != null ] || { echo "no ${SPEC%%:*}"; continue; }
+            xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" >/dev/null
+            for B in old new; do
+              O="$PWD/shots/${SPEC##*:}/$B"; mkdir -p "$O"
+              xcrun simctl uninstall "$U" com.tylervick.graphghan || true
+              xcrun simctl install "$U" "$B/Graphghan.app"
+              echo "== ${SPEC%%:*} $B"
+              TEST_RUNNER_LOOK_OUT="$O" xcodebuild test -project .github/tmp-look/Look.xcodeproj -scheme Look \
+                -destination "id=$U" -derivedDataPath ddlook -parallel-testing-enabled NO 2>&1 | grep -v "^ *t = " | tail -n 90 || true
+            done
+            xcrun simctl shutdown "$U"
+          done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: look-shots, path: shots, retention-days: 3}
+  release-tests:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: sudo xcode-select -s /Applications/Xcode_27.3.app
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with: {cache: true}
+      - name: Packages, optimised
+        if: always()
+        run: |
+          (cd ios/Packages/GraphghanCore && swift test -c release -Xswiftc -enable-testing 2>&1 | tail -n 40; exit "${PIPESTATUS[0]}")
+      - name: ProseReader, debug then optimised
+        if: always()
+        run: |
+          (cd ios/Packages/ProseReader && swift test 2>&1 | tail -n 40; swift test -c release -Xswiftc -enable-testing 2>&1 | tail -n 40; exit "${PIPESTATUS[0]}")
+      - name: App tests, Release
+        if: always()
+        run: |
+          (cd ios && mise install -q && mise run generate)
+          TEST_RUNNER_GRAPHGHAN_SNAPSHOTS=render TEST_RUNNER_GRAPHGHAN_SNAPSHOT_OUT="$RUNNER_TEMP/snap" \
+          xcodebuild test -project ios/Graphghan.xcodeproj -scheme Graphghan -configuration Release \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath dd ENABLE_TESTABILITY=YES \
+            CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER= DEVELOPMENT_TEAM= 2>&1 | tail -n 90
+          test "${PIPESTATUS[0]}" -eq 0
