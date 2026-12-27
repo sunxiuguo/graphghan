@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from .chartdoc import CODE_RE
+from .chartdoc import CODE_RE, GAUGE_WORDS, boundary_findings, gauge_findings
 from .findings import Finding
 from .shape import Maybe, misfit
 
@@ -71,11 +71,16 @@ def rows_findings(doc: dict) -> list[Finding]:
         out.append(Finding(code, message, where=where))
 
     unreadable = misfit(doc, ROWS_SHAPE)
+    if unreadable is None and isinstance(doc.get("gauge"), dict):
+        unreadable = misfit(doc["gauge"], GAUGE_WORDS, "gauge")
     if unreadable is not None:
         refuse("form.unreadable", unreadable)
         return out
     if doc.get("schema") != ROWS_SCHEMA:
         refuse("form.schema", f"schema {doc.get('schema')!r} is not {ROWS_SCHEMA}")
+    if doc.get("gauge") is not None:  # optional, and not in the id
+        gauge_findings(doc["gauge"], refuse)
+        boundary_findings(doc["gauge"], refuse)
     entries = doc["rows"]
     if not entries:
         refuse("form.entries", "rows is empty")

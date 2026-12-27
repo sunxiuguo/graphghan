@@ -25,7 +25,8 @@ Bundle id `com.tylervick.graphghan`, App Group `group.com.tylervick.graphghan`, 
     `BundleImporter`, through which an opened `.graphghan` file goes
   - `Patterns/` — Patterns tab with pattern browser and chart detail; its "Worth checking" card lists
     where a pattern contradicts itself (GraphghanCore's `Agreement`, #265)
-  - `Projects/` — Projects tab with project list and detail
+  - `Projects/` — Projects tab with project list and detail; the assembly section says what is wrong with
+    how the pieces join and which seams nobody checked (GraphghanCore's `Joins`, #271)
   - `Work/` — full-screen Work screen
   - `UI/` — shared components (card, chip, banner, button styles), the type ramp (`Typography.swift`), preview images
 - `Shared/` — compiles into the app and the widget: the color tokens (`Tokens.xcassets`, `Theme.swift`), yarn surfaces, Live Activity views and intents

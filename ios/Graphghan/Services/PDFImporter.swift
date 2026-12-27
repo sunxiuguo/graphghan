@@ -353,7 +353,10 @@ struct PDFImporter: Sendable {
             return r.runs.isEmpty ? "row \(r.row): no runs read" : nil
         }
         // A row the model failed on comes back as row 0; its own text still says which it is.
-        let unreadRows = Set(all.filter { $0.error != nil || $0.runs.isEmpty }.flatMap { $0.row > 0 ? [$0.row] : RowText.rowNumbers(of: $0.text) })
+        let numbers = all.filter { $0.error != nil || $0.runs.isEmpty }.map { $0.row > 0 ? [$0.row] : RowText.rowNumbers(of: $0.text) }
+        let unreadRows = Set(numbers.joined())
+        // "Rows 4-6" failing is one entry and three rows, so entries and rows are not counted against each other.
+        let unnumbered = numbers.filter(\.isEmpty).count
         // Only the rows that read go into the comparison, so two rows the model fumbled do not cancel
         // the check on the other seventy-five (#176).
         let readable = all.filter { $0.error == nil && !$0.runs.isEmpty }
@@ -386,7 +389,7 @@ struct PDFImporter: Sendable {
                                      colours: draft.palette.map(\.name), row1: row1,
                                      ground: RowsChart.background(of: chart.cells, width: chart.width, height: chart.height),
                                      // A stopped check says nothing about the rows it never reached.
-                                     unread: stopped ? chart.height + unreadRows.count : unread.count,
+                                     unread: unreadRows.count + (stopped ? chart.height : unnumbered),
                                      unreadRows: unreadRows)
         let questions = ChartQuestions(found, grid: chart.cells, width: chart.width, height: chart.height, palette: draft.palette,
                                        written: rows, codes: codes, row1: row1)
@@ -403,7 +406,8 @@ struct PDFImporter: Sendable {
         if record.problem != nil {
             record.rowsChecked = 0
         } else {
-            record.rowsChecked = Self.reached(found.compared, asked: record.rowsDisagree, written: rows.map(\.row), unread: unread.count, total: total)
+            let settled = (record.rowsDisagree + unreadRows).filter { $0 <= chart.height }
+            record.rowsChecked = Self.reached(found.compared, asked: settled, written: rows.map(\.row), unread: unnumbered, total: total)
         }
         // Why a row was lost is said after the comparison, not instead of it.
         if record.problem == nil, !unread.isEmpty { record.problem = Self.unreadSentence(unread) }
@@ -411,9 +415,10 @@ struct PDFImporter: Sendable {
     }
 
     /// How far from row 1 the comparison got without a gap, as Python's `_record` counts it. A row that
-    /// was asked about does not stop it, and nor do as many gaps as there are rows nobody could read.
+    /// was asked about, or is known to be unread, does not stop it (both are `asked`), and nor do as many
+    /// gaps as there are `unread` rows without a number.
     static func reached(_ compared: [Int], asked: [Int], written: [Int], unread: Int, total: Int) -> Int {
-        guard let last = compared.max(), last >= 1 else { return 0 }
+        guard let last = (compared + asked).max(), last >= 1, !compared.isEmpty else { return 0 }
         let known = Set(compared + asked), numbers = Set(written)
         var reached = 0
         var gaps = unread

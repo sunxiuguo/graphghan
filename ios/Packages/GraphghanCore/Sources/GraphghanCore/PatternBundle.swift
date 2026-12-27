@@ -86,6 +86,14 @@ public struct PatternBundle: Sendable {
             rows.append(BundleRows(piece: piece, document: document, data: rowsData))
         }
 
+        // Which rows a piece has is only known now that it is open.
+        // The default chart comes first, because one id can be two charts that differ in gauge.
+        let byDefault = charts.filter(\.entry.isDefault) + charts
+        let joined = Joins.check(manifest: manifest,
+                                 charts: Dictionary(byDefault.map { ($0.chart.id, $0.chart) }, uniquingKeysWith: { first, _ in first }),
+                                 rows: { piece in rows.first { $0.piece.id == piece.id }?.document })
+        if let misplaced = joined.findings.first(where: { $0.code == "join.place" }) { throw BundleError.badJoin(misplaced.message) }
+
         var previews: [String: Data] = [:]
         for path in [manifest.preview] + manifest.charts.map(\.preview) where !path.isEmpty {
             previews[path] = try read(path, from: archive)
@@ -157,6 +165,8 @@ public struct PatternBundle: Sendable {
         // and an empty one is a lie about that file, not "no file" -- it stays checked.
         try checkPaths([manifestName] + (manifest.preview.isEmpty ? [] : [manifest.preview])
             + manifest.charts.map(\.path) + manifest.charts.map(\.preview) + rowsPaths)
+        // Last, because a join can only be looked for among pieces that hold together.
+        if let why = Joins.malformed(manifest) { throw BundleError.badJoin(why) }
     }
 
     private static func isSlug(_ id: String) -> Bool {
@@ -274,6 +284,9 @@ public enum BundleError: Error, Equatable {
     case defaultNotFirstChartPiece
     case invalidRows(path: String, reason: String, code: String)
     case rowsIDMismatch(path: String, expected: String, found: String)
+    /// A step joins a piece, a copy, a row or a stitch the pattern does not have, or says how in words
+    /// this version doesn't know. The sentence names the step.
+    case badJoin(String)
 
     /// The code both readers give this problem (docs/chart-format.md §Verification); a broken
     /// document inside the bundle keeps its own.
@@ -287,6 +300,7 @@ public enum BundleError: Error, Equatable {
         case .noPieces, .badPieceID, .pieceNamesMissingChart, .pieceKind, .duplicatePiece, .pieceSharesChart, .pieceMakeCount,
              .chartNamedByNoPiece, .defaultNotFirstChartPiece: "form.pieces"
         case .chartIDMismatch, .rowsIDMismatch: "form.id"
+        case .badJoin: "join.place"
         case .invalidChart(_, _, let code), .invalidRows(_, _, let code): code
         }
     }
@@ -355,6 +369,8 @@ public enum BundleError: Error, Equatable {
             return "The written rows in \(path) can't be used: \(reason)."
         case .rowsIDMismatch(let path, _, _):
             return "The written rows in \(path) don't match what the pattern lists."
+        case .badJoin(let why):
+            return "This pattern's assembly can't be followed. \(why)"
         }
     }
 }

@@ -136,7 +136,7 @@ def compare(
     faults = {f.where.get("row") for f in findings}
     usable = [r for r in single if r["row"] not in faults]
     expected = expected or {}
-    if tall := _height(rows, height, unread):
+    if tall := _height(rows, height, unread, unread_rows):
         return Comparison([f for f in findings if f.code == "src.total"] + [tall], pairing=expected)
     chart = _Chart(picture, codes, height, width, shown, expected, hexed)
     grounds = [None] if ground is None else [None, ground]
@@ -253,16 +253,16 @@ def _usable(
     return single, findings
 
 
-def _height(rows: list[dict], height: int, unread: int) -> Finding | None:
+def _height(rows: list[dict], height: int, unread: int, unread_rows: frozenset[int]) -> Finding | None:
     """Another number of rows than the picture's. One row number read wrong leaves its own number out, so
     it is that row's question and not this one."""
-    numbers = {r["row"] for r in rows}
+    numbers = {r["row"] for r in rows} | unread_rows  # an unread row still counts as written
     if not numbers:
         return None
     past = [n for n in numbers if n > height]
     missing = height - len(numbers) + len(past)
     misread = past and len(past) <= missing and len(past) * 4 <= len(numbers)
-    short = not past and height not in numbers and missing > unread
+    short = not past and height not in numbers and missing > unread - len(unread_rows)
     if (past and not misread) or short:
         message = f"The pattern writes {max(numbers)} rows, but the picture has {height}."
         return _ask("src.dimensions", message)

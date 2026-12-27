@@ -34,7 +34,7 @@ def _is(value, name: str) -> bool:
     if isinstance(value, int):
         return name == "number" or abs(value) < 2**63
     # 7.0 is a whole number to JSON Schema and to Swift.
-    return isinstance(value, float) and (name == "number" or value.is_integer())
+    return isinstance(value, float) and (name == "number" or (value.is_integer() and abs(value) < 2**63))
 
 
 def misfit(value, shape, at: str = "") -> str | None:

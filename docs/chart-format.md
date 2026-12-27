@@ -307,6 +307,8 @@ A piece that is not a grid: `pieces/<piece-id>.rows.json`.
 - The **last** entry may be open-ended: `"repeat": "until desired length"` (free text, as
   printed) and no `to`. Only the last.
 - A pass is one row: an entry from 27 to 86 is 60 passes, each labelled `R 27 - 86 (k of 60)`.
+- `gauge` is optional: the chart document's object, under the same rules (§Gauge). A join by length needs it
+  (§Joins). It is not in the id.
 - `id` is `"sha256:" + hex(sha256(canonical))` over `{"rows": [each entry's from, to, text, count,
   code, repeat]}` with the chart id's serialisation rules. Titles, palette names and notes are not
   in it. An absent optional key is left out of its entry. A whole number is written as one: `6.0` is hashed as `6`. Writers MUST NOT write null for one; readers
@@ -444,12 +446,47 @@ not a placeholder, when the chart's gauge and cell kind do not pair.
   entry is `default`, as in schema 1: the first chart piece's chart, which the library card shows.
   A pattern whose pieces are all written has `charts: []`, no `default`, and the card shows the
   manifest's `preview` (or the title alone when it has none).
-- `assembly[]`: `title`, optional `text`, optional `pages`. A step with only pages is a pointer
-  into the source PDF (see §Bundle).
+- `assembly[]`: `title`, optional `text`, optional `pages`, optional `joins` (§Joins). A step with only
+  pages is a pointer into the source PDF (see §Bundle).
 - A manifest without `pieces` is one piece: the default chart. Writers write schema 1 when there
   are no pieces, so every site pattern and committed bundle is unchanged.
 - `schema/manifest.schema.json` is the first schema file for the manifest, covering schemas 1
   and 2.
+
+### Joins
+
+An assembly step may say which edges it joins. `joins: []` says that the step joins no crochet, such as
+fitting a zipper. An absent `joins` says that nobody recorded it.
+
+```json
+{ "title": "Sew the side panel to the front", "pages": [13],
+  "joins": [
+    { "a": [ { "piece": "side", "edge": "left" } ],
+      "b": [ { "piece": "front", "edge": "left", "from": 1, "to": 52 },
+             { "piece": "front", "edge": "first" },
+             { "piece": "front", "edge": "right", "from": 1, "to": 52 } ],
+      "match": "length" } ] }
+```
+
+- `a` and `b` are the two sides, each a non-empty list of stretches in the order they are sewn.
+- `piece` is a `pieces[].id`. `copy`, from 1, picks one of a piece made more than once; absent means that
+  every copy is joined this way, each on its own. Two fins that share one edge are two joins, or two
+  stretches with a `copy` each.
+- `edge` is `first` (the bottom of row 1, a stitch for each stitch in it), `last` (the top of the last row), `left`, `right`, or `face` for
+  a piece sewn onto the surface. Left and right are as the right side faces the maker. A written piece does
+  not say which side that is, so there they mean only its two long sides.
+- `from` and `to` are 1-based and inclusive: rows on `left`, `right` and `face`; stitches on `first` and
+  `last`, counted from the left. Row 1 is the first row worked, as the chart's `passes` have it or its technique, and stitch 1 the row's first stitch, not the
+  grid's first column. Absent means as far as the edge goes.
+- `from_stitch` and `to_stitch`, on a `face` only, say where a slanted line starts in row `from` and ends in
+  row `to`.
+- `match` is `stitch` (each stitch or row end meets exactly one) or `length` (spread evenly). Absent means
+  that the pattern doesn't say.
+- `fit` is `eased` (one side is stretched or gathered to fit) or `adjusted` (rows are added or undone until
+  it fits).
+- `hardware: true` says that a ring, a buckle, a clip or a zipper holds the two sides, and no seam does.
+
+Nothing in `joins` is in any id.
 
 ## Bundle
 
@@ -555,6 +592,11 @@ first problem that refuses, and the error's `code` gives its code; `Agreement` r
 | `self.count` | ask | the total a row's words end with is not its pass's, or its entry's `count` |
 | `self.stats` | ask | `stats`, or a manifest's chart entry, is not what the grid gives |
 | `odd.palette` | warn | two codes differ only by case |
+| `join.place` | refuse | a join breaks a rule of §Joins, or names a piece, copy, row or stitch the pattern does not have |
+| `join.count` | ask | `match` is `stitch`, the join is not `adjusted`, and the two sides have different counts |
+| `join.length` | warn, likely | `match` is `length`, there is no `fit`, and one side is more than 15% longer |
+| `join.apart` | warn, likely | every step states its joins, and they leave the pieces in more than one group |
+| `join.none` | info | the pattern makes more than one piece and has no assembly |
 
 An import gives these, because it has the source to look at:
 
@@ -576,7 +618,22 @@ own. A corner, a direction or a colour name is blamed only when it explains more
 that the stated reading leaves unexplained.
 
 A report's `not_checked` also uses codes that no check gives: `src.compare`, `out.gauge`, `odd.shape`,
-`self.written` and `join.seams`.
+`self.written`, `join.seams` (nobody recorded what a step joins) and `join.fit` (how the pieces sit).
+
+How the `join.*` checks measure an edge, so that both readers measure it alike:
+
+- Only a piece worked in rows of stitches is measured: technique `rows` or `tunisian`, with a cell that is a
+  stitch and rows worked one after another from an edge, or written rows none of which is labelled a round.
+  A row or stitch named on any other piece, or past where the last entry of an open-ended one starts, is
+  listed as not looked for.
+- `first` and `last` count the stitches of row 1 and of the last row; a side counts one for each row. A side
+  that moves by more than one stitch between two rows is not counted, and nor is a written side unless every
+  row in the stretch states its `count` and neighbours differ by at most one.
+- A length is stitches or rows at that piece's gauge. A side is measured along its slope. A written piece
+  states only its counts, so both of its sides are taken to move alike.
+- Pieces that join into several groups are fine when the groups are alike, as a pair of slippers is.
+- `join.none` and the rest are said only of a pattern that makes more than one piece, or whose one piece is
+  joined to itself.
 
 ### What an import records
 

@@ -135,12 +135,15 @@ public struct AssemblyStep: Decodable, Sendable, Equatable, Hashable {
     public let title: String
     public let text: String?
     public let pages: [Int]
-    enum CodingKeys: String, CodingKey { case title, text, pages }
+    /// Which edges the step joins; empty when it joins no crochet, nil when nobody recorded it.
+    public let joins: [Join]?
+    enum CodingKeys: String, CodingKey { case title, text, pages, joins }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         title = try c.decode(String.self, forKey: .title)
         text = try c.decodeIfPresent(String.self, forKey: .text)
         pages = try c.decodeIfPresent([Int].self, forKey: .pages) ?? []
+        joins = try c.decodeIfPresent([Join].self, forKey: .joins)
     }
 }
 

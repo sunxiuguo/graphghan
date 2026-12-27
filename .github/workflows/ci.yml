@@ -118,8 +118,11 @@ jobs:
         run: |
           xcodebuild test -project Graphghan.xcodeproj -scheme Graphghan \
             -destination "$DESTINATION" -derivedDataPath build/DerivedData \
-            -resultBundlePath "$RUNNER_TEMP/TestResults.xcresult" | tail -n 60
-          test "${PIPESTATUS[0]}" -eq 0
+            -resultBundlePath "$RUNNER_TEMP/TestResults.xcresult" | tee "$RUNNER_TEMP/app-tests.log" | tail -n 60
+          passed="${PIPESTATUS[0]}"
+          # What failed and why, which the last 60 lines rarely hold, and what the speed test measured.
+          grep -E "recorded an issue|^Measured: " "$RUNNER_TEMP/app-tests.log" || true
+          test "$passed" -eq 0
       # The renders are an aid for eyeballing layouts, not a gate: the first run on this job went red
       # on a green test suite because the artifact service was unreachable (ENOTFOUND), so an upload
       # failure must not fail the job. The test results upload below stays fatal-on-failure only.

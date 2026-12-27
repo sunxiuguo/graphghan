@@ -734,11 +734,36 @@ import ProseReaderKit
         #expect(checked.record.rowsDisagree == [9] && checked.record.rowsUnread == 1)
     }
 
+    /// Waits to be cancelled, then returns the rows it has.
+    struct StoppedRowReader: RowReading {
+        let document: ProseDocument
+        func read(pages: [String], section: RowSection?, progress: (@Sendable (ReaderProgress) -> Void)?) async -> ProseDocument {
+            try? await Task.sleep(for: .seconds(60))
+            return document
+        }
+    }
+
+    /// "Rows 4-6" failing is one entry that stands for three rows. It covers no other gap: a check that
+    /// stopped before rows 2 and 3 were read got as far as row 1.
+    @Test func aRangeTheModelFailedOnHidesNoOtherGap() async throws {
+        var doc = Self.chartDocument()
+        doc.written_rows?.removeAll { ![1, 7, 8].contains($0.row) }
+        doc.written_rows?.append(.init(row: 0, page: 2, text: "Rows 4-6: 9 A", runs: [], total: nil, error: "refused"))
+        let importer = try await make().importer(rowReader: StoppedRowReader(document: doc))
+        let reading = try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf")
+        let task = Task { await importer.check(reading, progress: nil).record }
+        task.cancel()
+        let record = await task.value
+        #expect(record.check == .stopped && record.rowsUnread == 1 && record.rowsDisagree.isEmpty)
+        #expect(record.rowsChecked == 1)
+    }
+
     /// How far a check got, as Python counts it: a misread number is no progress, and a gap ends it.
     @Test func theCheckReachesTheFirstRowNobodyCompared() {
         #expect(PDFImporter.reached([1, 2, 4, 5], asked: [3, 30], written: [1, 2, 30, 4, 5], unread: 0, total: 77) == 5)
         #expect(PDFImporter.reached([1, 2, 4, 5], asked: [], written: [1, 2, 4, 5], unread: 0, total: 77) == 2)
         #expect(PDFImporter.reached([1, 2, 4, 5], asked: [], written: [1, 2, 4, 5], unread: 1, total: 77) == 5)
+        #expect(PDFImporter.reached([1, 2], asked: [3], written: [1, 2, 3], unread: 0, total: 3) == 3)
         #expect(PDFImporter.reached([], asked: [1], written: [1], unread: 0, total: 77) == 0)
     }
 
