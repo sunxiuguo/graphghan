@@ -120,7 +120,7 @@ two more: `readings`, the list of what was read (`picture`, `rows`, `totals`, `s
 
 | Code | Answer | Fires when |
 |---|---|---|
-| `src.row` | ask | a written row and the picture differ, the rest agreeing |
+| `src.row` | ask, once per row | a written row differs from the picture, and none of the three faults below explains it |
 | `src.corner` | ask | the readings agree better from another corner; the question names it |
 | `src.dimensions` | ask | every row is longer or shorter than the picture by the same amount, or whole rows are missing at an edge |
 | `src.unrelated` | ask | no corner makes most rows agree: probably two different charts |
@@ -165,8 +165,11 @@ as `ChartError` did. An `ask` or a `warn` does not stop a bundle opening.
   1, allowed only with explicit `passes`. Tunisian work states 2. `technique` is in the chart id, so a
   chart that states it gets its own id and every other id is unchanged.
 - **A run without `x0` is placed, not refused.** Runs are listed in reading order, so an absent
-  position follows from the runs before it and the pass's `direction`. With no direction either, the
-  pass is `not_checked`. This is softer than #265's wording, which asked for a position on every run.
+  position follows from the runs before it and the pass's `direction`. This is softer than #265's
+  wording, which asked for a position on every run.
+- **A pass that cannot be placed is not guessed at.** When any pass has no `grid_row`, or needs a
+  position and has no `direction`, `work.cover` moves to `not_checked`: two passes over identical rows
+  could be both rows or one row twice, so nothing is proved.
 - **The foundation rule applies only when a cell is a stitch.** A corner-to-corner chart that starts
   `ch 6` is no longer refused.
 - **On a shaped chart `stats.cells` counts stitched cells** (pieces spec §5.1), and `self.stats`
@@ -253,9 +256,9 @@ in the rows id. `docs/chart-format.md`, `manifest.schema.json` and `rows.schema.
 
 | Code | Says | When |
 |---|---|---|
-| `join.seams` | "How the pieces go together wasn't checked. The pattern shows it on pages 13 to 16." | a step has no `joins` |
-| `join.length` | "The side panel has no gauge, so its length wasn't compared." | a gauge is missing, a side is `eased` or a `face`, `match` is absent, or a piece is open-ended or worked in rounds |
-| `join.count` | "The front's edge steps in by several stitches, so its stitches weren't counted." | `match` is `stitch` on a `face`, on an open-ended piece, or on a side that steps by more than one stitch in a row |
+| `join.seams` | "How the pieces go together wasn't checked. The pattern shows it on pages 13 to 16." The pages are named only when a step gives them. | a step has no `joins`, or a pattern of more than one piece has no assembly |
+| `join.length` | "The side panel has no gauge, so its length wasn't compared." | a gauge or an edge's stitch count is missing, a side is `eased` or a `face`, `match` is absent, or a piece is open-ended or worked in rounds |
+| `join.count` | "The front's edge steps in by several stitches, so its stitches weren't counted." | `match` is `stitch` on a `face`, on an open-ended piece, on a side that steps by more than one stitch in a row, or on a written piece's `first` or `last` edge whose row states no `count` |
 | `join.fit` | "Nothing here can tell how the pieces sit once they're sewn." | always |
 
 ### 8.4 What works before anyone writes joins
