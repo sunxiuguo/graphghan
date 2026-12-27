@@ -17,7 +17,13 @@ public struct ImportRecord: Sendable, Equatable {
     /// seventy-five (#176).
     public var rowsUnread: Int
     public var gaugePrinted: Bool
-    /// Why the rows could not be compared at all (`CheckOutcome.incomparable`), when they could not.
+    /// What was read, of `picture`, `rows` and `totals`; empty in a record made before #264.
+    public var readings: [String] = []
+    /// The rows that differed and that the maker has settled, either way.
+    public var rowsAnswered: [Int] = []
+    /// The rows that differ and that nobody has settled.
+    public var openRows: [Int] { rowsDisagree.filter { !rowsAnswered.contains($0) } }
+    /// Why the rows could not be compared at all, when they could not: a question about the whole chart.
     public var problem: String?
 
     /// The one `problem` the app words for the maker rather than reporting as it stands: the
@@ -47,6 +53,8 @@ public struct ImportRecord: Sendable, Equatable {
             "rows_disagree": .array(rowsDisagree.map(JSONValue.int)), "rows_unread": .int(rowsUnread),
             "gauge_printed": .bool(gaugePrinted),
         ]
+        if !readings.isEmpty { o["readings"] = .array(readings.map(JSONValue.string)) }
+        if !rowsAnswered.isEmpty { o["rows_answered"] = .array(rowsAnswered.map(JSONValue.int)) }
         if let problem { o["problem"] = .string(problem) }
         return .object(["graphghan": .object(["import": .object(o)])])
     }
@@ -59,11 +67,14 @@ public struct ImportRecord: Sendable, Equatable {
                   rowsDisagree: (o["rows_disagree"]?.arrayValue ?? []).compactMap(\.intValue),
                   rowsUnread: o["rows_unread"]?.intValue ?? 0, gaugePrinted: o["gauge_printed"]?.boolValue ?? false,
                   problem: o["problem"]?.stringValue)
+        readings = (o["readings"]?.arrayValue ?? []).compactMap(\.stringValue)
+        rowsAnswered = (o["rows_answered"]?.arrayValue ?? []).compactMap(\.intValue)
     }
 
     /// The sentence the sheet and the detail screen show for this record (spec §5.4, §6.3); nil
     /// when there is nothing to say.
     public var sentence: String? {
+        let rowsDisagree = openRows
         if problem == Self.modelBusy {
             // How far it got before the model stopped answering is the whole of what tells a
             // refusal that began at once apart from one that set in part way down (#176).
@@ -86,9 +97,14 @@ public struct ImportRecord: Sendable, Equatable {
             }
             return lost + (rowsDisagree.isEmpty ? " The rest agree with the chart." : disagree)
         }
+        // A question about the whole chart is a sentence of its own (#264).
+        if let problem, problem.hasSuffix(".") { return problem + " The chart is as drawn." }
         if let problem {
             let lost = rowsUnread > 0 ? " \(rowsUnread) row\(rowsUnread == 1 ? "" : "s") could not be read at all." : ""
             return "Written rows could not be compared with the chart: \(problem)." + lost
+        }
+        if rowsDisagree.isEmpty, !rowsAnswered.isEmpty, check == .finished {
+            return "You settled every row that differed from its written instructions."
         }
         switch check {
         case .noRows: return nil

@@ -423,12 +423,13 @@ final class AppModel {
         state.holdScreen()
         state.checkTask = Task {
             defer { state.releaseScreen() }
-            let record = await importer.check(reading) { p in
+            let checked = await importer.check(reading) { p in
                 Task { @MainActor in
                     if case .checking(let done, let of) = p, case .running = state.check { state.check = .running(done: done, of: of) }
                 }
             }
-            state.check = .done(record)
+            state.questions[0] = checked.questions
+            state.check = .done(checked.record)
         }
     }
 
@@ -458,7 +459,7 @@ final class AppModel {
                 // Skip settles every piece whose turn had not come; nothing here may write one after it.
                 if Task.isCancelled { break }
                 if reads, section.rows > 0 { state.pieceChecks[chart] = .running(done: 0, of: section.rows) }
-                let record = await importer.check(chart: pieced.charts[chart], section: section, pageTexts: reading.pageTexts) { p in
+                let checked = await importer.check(chart: pieced.charts[chart], section: section, pageTexts: reading.pageTexts) { p in
                     Task { @MainActor in
                         if case .checking(let done, let of) = p, case .running = state.pieceChecks[chart] {
                             state.pieceChecks[chart] = .running(done: done, of: of)
@@ -467,7 +468,8 @@ final class AppModel {
                 }
                 // The piece that was being read: the record it compared (stopped, unless every row
                 // had already been read) replaces the one Skip put down for it.
-                state.pieceChecks[chart] = .done(record)
+                state.questions[chart] = checked.questions
+                state.pieceChecks[chart] = .done(checked.record)
             }
             // Stopped some other way than Skip ("Add to library"): the pieces never reached get
             // the record of a check stopped before its read, as Skip would have left them.
@@ -568,9 +570,18 @@ final class AppModel {
         do {
             let manifest: PatternManifest
             if let draft = state.draft {
-                manifest = try await importer.savePieced(reading, draft: draft, records: records)
+                var answered: [Int: ChartDraft] = [:]
+                for (chart, r) in records where reading.pieced?.charts.indices.contains(chart) == true {
+                    let settled = state.settled(chart: chart, draft: reading.pieced!.charts[chart].draft, record: r)
+                    records[chart] = settled.record
+                    answered[chart] = settled.draft
+                }
+                manifest = try await importer.savePieced(reading, draft: draft, records: records, answered: answered)
+            } else if let r = record {
+                let settled = state.settled(chart: 0, draft: reading.draft, record: r)
+                manifest = try await importer.save(reading, record: settled.record, draft: settled.draft)
             } else {
-                manifest = try await importer.save(reading, record: record)
+                manifest = try await importer.save(reading)
             }
             manifests[manifest.id] = manifest
             for key in images.keys where key == "local:\(manifest.id)" || key.hasPrefix("\(manifest.id)/") { images[key] = nil }

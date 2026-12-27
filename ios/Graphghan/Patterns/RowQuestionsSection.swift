@@ -1,0 +1,123 @@
+import GraphghanCore
+import SwiftUI
+
+/// The written rows that differ from the picture, one card each, for the maker to settle or leave
+/// (verification spec §6.3). The chart is as drawn until a row is taken as written, and nothing here
+/// has to be answered before "Add to library".
+struct RowQuestionsSection: View {
+    let state: PDFImportState
+    let chart: Int
+    let palette: [ChartDraft.Palette]
+
+    /// More than this is a bad reading and not a set of choices.
+    static let most = 12
+
+    private var rows: [RowQuestion] { state.questions[chart]?.rows ?? [] }
+
+    var body: some View {
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                if rows.count > Self.most {
+                    Text(Self.tooMany(rows.count)).font(Font.Heather.caption).foregroundStyle(Color.ink2)
+                } else {
+                    Text(Self.intro(rows.count)).font(Font.Heather.caption).foregroundStyle(Color.ink2)
+                    ForEach(rows) { q in
+                        RowQuestionCard(question: q, palette: palette, answer: state.answers[chart]?[q.row]) { answer in
+                            state.answers[chart, default: [:]][q.row] = answer
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    nonisolated static func intro(_ rows: Int) -> String {
+        (rows == 1 ? "One row differs from its written instructions." : "\(rows) rows differ from their written instructions.")
+            + " Look at the PDF and pick the right one, or leave it as drawn."
+    }
+
+    nonisolated static func tooMany(_ rows: Int) -> String {
+        "\(rows) rows differ from their written instructions, too many to settle here. The chart is as drawn; compare it with the PDF before you start."
+    }
+}
+
+struct RowQuestionCard: View {
+    let question: RowQuestion
+    let palette: [ChartDraft.Palette]
+    let answer: RowAnswer?
+    /// Nil takes the answer back.
+    let choose: (RowAnswer?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Row \(question.row)").font(Font.Heather.body).foregroundStyle(Color.ink)
+            if question.drawn.isEmpty {
+                EmptyView()
+            } else {
+                choice("As drawn", question.drawn, .drawn, enabled: true)
+            }
+            if !question.written.isEmpty {
+                choice("As written", question.written, .written, enabled: question.asWritten != nil)
+            }
+            if let why = question.why {
+                Text(why).font(Font.Heather.caption).foregroundStyle(Color.ink2)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.ground.opacity(0.5))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func choice(_ title: String, _ runs: [RowQuestion.Run], _ value: RowAnswer, enabled: Bool) -> some View {
+        Button { choose(answer == value ? nil : value) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: answer == value ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(enabled ? Color.ink : Color.ink2)
+                    .opacity(enabled ? 1 : 0.3)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(Font.Heather.caption).foregroundStyle(Color.ink2)
+                    strip(runs)
+                    Text(Self.words(runs, palette)).font(Font.Heather.caption).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title): \(Self.words(runs, palette))")
+        .accessibilityAddTraits(answer == value ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// The row in the order it is worked, each colour as long as its stitches.
+    private func strip(_ runs: [RowQuestion.Run]) -> some View {
+        let total = max(1, runs.reduce(0) { $0 + $1.count })
+        return GeometryReader { space in
+            HStack(spacing: 0) {
+                ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+                    Rectangle().fill(colour(run)).frame(width: space.size.width * CGFloat(run.count) / CGFloat(total))
+                }
+            }
+        }
+        .frame(height: 14)
+        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.ink2.opacity(0.4)))
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .accessibilityHidden(true)
+    }
+
+    private func colour(_ run: RowQuestion.Run) -> Color {
+        guard let g = run.colour, palette.indices.contains(g) else { return .clear }
+        return HexColor.color(palette[g].hex)
+    }
+
+    /// "2 cream, 5 green": the chart's names for its colours, or the printed code when it has none.
+    nonisolated static func words(_ runs: [RowQuestion.Run], _ palette: [ChartDraft.Palette]) -> String {
+        runs.map { run in
+            let name = run.colour.flatMap { palette.indices.contains($0) ? palette[$0].name.lowercased() : nil } ?? run.code
+            return "\(run.count) \(name)"
+        }.joined(separator: ", ")
+    }
+}

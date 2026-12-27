@@ -68,4 +68,48 @@ struct EvidenceTests {
         let found = Evidence.compare(grid: grid, width: 4, height: 2, rows: rows, codes: ["K", "W"], colours: [])
         #expect(found.findings.map(\.message) == ["Row 2 is drawn as 2 W, 2 K and written as 1 W, 3 K."])
     }
+
+    // MARK: the Craigh chart (phone import spec §4.2)
+
+    /// Our own PDF's written rows against its own cells: nothing disagrees.
+    @Test func theOwnRowsAgreeWithTheOwnCells() throws {
+        let (rows, codes, chart) = try Self.craigh()
+        let found = Evidence.compare(grid: chart.cells, width: chart.width, height: chart.height, rows: rows, codes: codes, colours: codes)
+        #expect(found.findings.isEmpty && found.compared.count == chart.height)
+    }
+
+    @Test func aWrongRowIsNamedAndAPrefixIsComparedAlone() throws {
+        let craigh = try Self.craigh()
+        var rows = craigh.rows
+        let (codes, chart) = (craigh.codes, craigh.chart)
+        // Row 40 with its first two runs swapped in width: same total, different cells.
+        let i = try #require(rows.firstIndex { $0.row == 40 })
+        var runs = rows[i].runs
+        runs[0].count -= 1
+        runs[1].count += 1
+        rows[i] = RowsChart.Row(row: 40, runs: runs, total: rows[i].total)
+        let found = Evidence.compare(grid: chart.cells, width: chart.width, height: chart.height, rows: rows, codes: codes, colours: codes)
+        #expect(found.findings.map(\.code) == ["src.row"] && found.findings.first?.row == 40)
+        // The first 50 rows alone (a stopped check): still row 40, and none of the rest are missing.
+        let prefix = rows.filter { $0.row <= 50 }
+        let part = Evidence.compare(grid: chart.cells, width: chart.width, height: chart.height, rows: prefix, codes: codes, colours: codes,
+                                    unread: chart.height - 50)
+        #expect(part.findings.map(\.row) == [40] && part.compared.count == 50)
+    }
+
+    static func craigh() throws -> (rows: [RowsChart.Row], codes: [String], chart: Chart) {
+        let reading = try ChartWriterTests.reading("craigh-na-dun-final-sc")
+        let chart = try Chart.load(ChartWriter.encode(ChartWriter.draft(from: reading, id: "x")).data)
+        let rows = reading.rows.map { RowsChart.Row(row: $0.row, runs: $0.runs.map { ($0.code, $0.count) }, total: $0.total) }
+        return (rows, reading.palette.map(\.code), chart)
+    }
+
+    /// A key with a code twice, or more codes than a chart can hold, is compared and never a crash.
+    @Test func anOddKeyIsNotACrash() {
+        let rows = [RowsChart.Row(row: 1, runs: [("A", 2)], total: nil), RowsChart.Row(row: 2, runs: [("A", 2)], total: nil)]
+        for codes in [["A", "A"], (0..<300).map { "C\($0)" }, []] {
+            let found = Evidence.compare(grid: [0, 1, 0, 1], width: 2, height: 2, rows: rows, codes: codes, colours: [])
+            #expect(!found.findings.isEmpty)
+        }
+    }
 }

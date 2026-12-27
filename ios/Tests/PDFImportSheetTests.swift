@@ -89,6 +89,69 @@ import ProseReaderKit
         #expect(try Snapshots.assert(view, named: "pdf-import-review-rows", size: CGSize(width: 390, height: 760)))
     }
 
+    // MARK: the rows that differ (#264)
+
+    static func question(_ row: Int, fits: Bool = true) -> RowQuestion {
+        let drawn: [RowQuestion.Run] = [.init(colour: 0, code: "A", count: 2), .init(colour: 1, code: "B", count: 5), .init(colour: 0, code: "A", count: 3)]
+        let written: [RowQuestion.Run] = [.init(colour: 0, code: "K", count: 2), .init(colour: 1, code: "W", count: fits ? 4 : 9), .init(colour: 0, code: "K", count: 4)]
+        return RowQuestion(row: row, line: 20 - row, drawn: drawn, written: written, asWritten: fits ? "4A4B2A" : nil,
+                           why: fits ? nil : "It is written as 15 stitches, and the chart has 10 there.")
+    }
+    static let palette = [ChartDraft.Palette(code: "A", name: "Dark green", hex: "#1e4d3a"), ChartDraft.Palette(code: "B", name: "Cream", hex: "#f2e8d5")]
+
+    @Test(arguments: [("pdf-import-row-questions", ColorScheme.light, DynamicTypeSize.large),
+                      ("pdf-import-row-questions-dark", .dark, .large),
+                      ("pdf-import-row-questions-large-text", .light, .accessibility3)])
+    @MainActor func rowQuestionsSnapshot(name: String, scheme: ColorScheme, type: DynamicTypeSize) throws {
+        let state = PDFImportState(fileName: "drawn.pdf")
+        state.questions[0] = ChartQuestions(rows: [Self.question(5), Self.question(12), Self.question(14, fits: false)])
+        state.answers[0] = [12: .written]
+        let view = RowQuestionsSection(state: state, chart: 0, palette: Self.palette)
+            .padding(16)
+            .background(Color.ground.weave())
+            .environment(\.colorScheme, scheme)
+            .dynamicTypeSize(type)
+        #expect(try Snapshots.assert(view, named: name, size: CGSize(width: 390, height: type == .large ? 640 : 1500)))
+    }
+
+    @Test func aQuestionIsReadInWords() {
+        #expect(RowQuestionCard.words(Self.question(5).drawn, Self.palette) == "2 dark green, 5 cream, 3 dark green")
+        #expect(RowQuestionsSection.intro(1).hasPrefix("One row differs") && RowQuestionsSection.tooMany(13).hasPrefix("13 rows differ"))
+    }
+
+    /// The maker takes one row as written and leaves the other: the saved chart has the first, and the
+    /// pattern still says that the second is open.
+    @Test func answersGoIntoTheSavedChart() async throws {
+        var doc = PDFImportTests.chartDocument(wrongRow: 5)
+        doc.written_rows?[8] = try #require(PDFImportTests.chartDocument(wrongRow: 9).written_rows?[8])
+        let model = try await make(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
+        await model.importPDF(data: try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf")
+        let state = try #require(model.pdfImport)
+        await state.checkTask?.value
+        #expect(state.questions[0]?.rows.map(\.row) == [5, 9])
+        state.answers[0] = [5: .written]
+        await model.addImportedPDF()
+        let slug = try #require(model.libraryPath.first?.slug)
+        let manifest = try #require(await model.localPatterns.manifest(for: slug))
+        let chart = try await model.charts.chart(id: manifest.charts[0].id)
+        let record = try #require(ImportRecord(json: chart.document.ext))
+        #expect(record.rowsAnswered == [5] && record.openRows == [9])
+        #expect(record.sentence?.hasPrefix("Row 9 disagrees with the chart.") == true)
+        let drawn = try #require(state.reading).bundle.charts[0].chart
+        #expect(drawn.id != chart.id && zip(drawn.cells, chart.cells).filter { $0 != $1 }.count == 1)
+    }
+
+    /// Answers belong to the chart, not to its place or its title in the review list.
+    @Test func answersStayWithTheirChartWhenThePiecesChange() async throws {
+        let state = try await readBag(try await make(rowReader: nil, modelUnavailable: "needs iOS 26"))
+        state.questions[1] = ChartQuestions(rows: [Self.question(5)])
+        state.answers[1] = [5: .written]
+        let back = try #require(state.draft?.pieces.first { state.chartIndex(ofPiece: $0.id) == 1 })
+        state.draft?.rename(back.id, to: "Rear")
+        state.draft?.move(fromOffsets: [1], toOffset: 0)
+        #expect(state.chartIndex(ofPiece: back.id) == 1 && state.answers[1] == [5: .written] && state.answers[0] == nil)
+    }
+
     /// The bag's two charts and their rows, read with no model (no check runs): a pieced reading.
     func readBag(_ model: AppModel) async throws -> PDFImportState {
         let rows = "Front\n" + PDFTestDocuments.colourRows + "\nBack\n" + PDFTestDocuments.colourRows

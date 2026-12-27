@@ -91,8 +91,11 @@ port of the Python `rasterchart.py` held to its answers on the images under `fix
 (`GridChart`), and the written rows, when the pages have them and the iPhone has the model, are
 then read as the check underneath the chart on the sheet, with Skip; "Add to library" before the
 check ends saves it as stopped. The outcome is `ext.graphghan.import` on the chart (spec §6.3:
-`check`, `rows_checked`, `rows_total`, `rows_disagree`, `problem`) and the detail screen's sentence
-(`ImportRecord.sentence`). The real pattern PDFs (`fixtures/import/real/`, on the mini only) read to
+docs/chart-format.md §What an import records) and the detail screen's sentence
+(`ImportRecord.sentence`). The comparison is `Evidence.compare`, the Python `evidence.py` held to
+the same cases (`fixtures/verify/evidence.json`). Each row that differs is a card on the sheet, as
+drawn and as written (`RowQuestionsSection`, `ChartQuestions`); a row taken as written goes into the
+chart before it is saved, a skipped one stays in the record and on the pattern's page (#264). The real pattern PDFs (`fixtures/import/real/`, on the mini only) read to
 the Python's pinned hashes in `PDFImportRealTests`, which skips a file that is absent. The grid
 reader walks every pixel, so `Packages/GraphghanCore/Package.swift` optimises the package's debug
 builds too (`-O`; forty seconds a page otherwise). A PDF whose pages hold almost no text is named
