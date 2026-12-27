@@ -247,6 +247,18 @@ final class AppModel {
     /// Where a pattern contradicts itself (#265), as sentences for its screen. It reads the charts and
     /// written rows already on the phone and downloads nothing: a pattern from a file has all of them.
     func worthChecking(_ manifest: PatternManifest) async -> [String] {
+        let (charts, rows) = await documents(of: manifest)
+        return await Task.detached { Agreement.sentences(manifest: manifest, charts: charts, rows: rows) }.value
+    }
+
+    /// How a pattern's pieces go together (#271), for the assembly part of a project's screen.
+    func joins(_ manifest: PatternManifest) async -> Joins.Report {
+        let (charts, rows) = await documents(of: manifest)
+        return await Task.detached { Joins.check(manifest: manifest, charts: charts, rows: rows) }.value
+    }
+
+    /// The pattern's charts and written rows that are on the phone, by id.
+    private func documents(of manifest: PatternManifest) async -> (charts: [String: Chart], rows: [String: RowsDocument]) {
         var found: [String: Chart] = [:]
         for id in manifest.charts.map(\.id) where await charts.hasChart(id: id) {
             found[id] = try? await charts.chart(id: id)
@@ -255,8 +267,7 @@ final class AppModel {
         for id in (manifest.pieces ?? []).compactMap(\.rowsID) where await rows.has(id: id) {
             written[id] = try? await rows.document(id: id)
         }
-        let (charts, rows) = (found, written)
-        return await Task.detached { Agreement.sentences(manifest: manifest, charts: charts, rows: rows) }.value
+        return (found, written)
     }
 
     func startProject(manifest: PatternManifest, chart: ManifestChart, title: String) async throws {

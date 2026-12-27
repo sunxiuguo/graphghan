@@ -83,8 +83,8 @@ public struct ChartDocument: Decodable, Sendable {
         public let rows: [String]
     }
 
-    public struct Gauge: Decodable, Sendable {
-        public struct Over: Decodable, Sendable {
+    public struct Gauge: Decodable, Sendable, Equatable {
+        public struct Over: Decodable, Sendable, Equatable {
             public let value: Double
             public let unit: String
             enum CodingKeys: String, CodingKey { case value, unit }
