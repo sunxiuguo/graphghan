@@ -4,27 +4,15 @@ name: tmp-xcode27-look
 on: {pull_request: {branches: [main]}}
 permissions: {contents: read}
 jobs:
-  old-app:
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
-      - run: sudo xcode-select -s /Applications/Xcode_26.2.app
-      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
-        with: {cache: true}
-      - name: Build
-        run: |
-          (cd ios && mise install -q && mise run generate)
-          xcodebuild -project ios/Graphghan.xcodeproj -scheme Graphghan -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ENABLE_DEBUG_DYLIB=NO \
-            build | tail -n 20
-          test "${PIPESTATUS[0]}" -eq 0
-          tar -C dd/Build/Products/Debug-iphonesimulator -cf old.tar Graphghan.app
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: old-app, path: old.tar, retention-days: 3}
   look:
-    needs: old-app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: iphone17, device: iPhone 17, open: "0"}
+          - {id: ipad, device: iPad Pro 11-inch (M5), open: "0"}
+          - {id: duo, device: iPhone Duo, open: "0"}
+          - {id: duo-open, device: iPhone Duo, open: "1"}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -33,8 +21,6 @@ jobs:
       - run: sudo xcode-select -s /Applications/Xcode_27.3.app
       - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with: {cache: true}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with: {name: old-app}
       - name: Build the new app
         run: |
           (cd ios && mise install -q && mise run generate)
@@ -42,26 +28,18 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ENABLE_DEBUG_DYLIB=NO \
             build | tail -n 20
           test "${PIPESTATUS[0]}" -eq 0
-          mkdir -p old new && tar -C old -xf old.tar
+          mkdir -p new
           cp -R dd/Build/Products/Debug-iphonesimulator/Graphghan.app new/
           (cd ios && mise x -- xcodegen generate --quiet --spec ../.github/tmp-look/project.yml)
       - name: Tour
+        env: {DEVICE: "${{ matrix.device }}", TEST_RUNNER_LOOK_OPEN: "${{ matrix.open }}", ID: "${{ matrix.id }}"}
         run: |
-          xcrun simctl list devices available | sed -n 1,60p
-          udid() { xcrun simctl list devices available -j | jq -r --arg n "$1" '[.devices|to_entries[]|select(.key|test("iOS-27-2"))|.value[]|select(.name==$n)][0].udid'; }
-          for SPEC in "iPhone 17:iphone17" "iPad Pro 11-inch (M5):ipad" "iPhone Duo:duo"; do
-            U="$(udid "${SPEC%%:*}")"; [ "$U" != null ] || { echo "no ${SPEC%%:*}"; continue; }
-            xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" >/dev/null
-            for B in old new; do
-              O="$PWD/shots/${SPEC##*:}/$B"; mkdir -p "$O"
-              xcrun simctl uninstall "$U" com.tylervick.graphghan || true
-              xcrun simctl install "$U" "$B/Graphghan.app"
-              echo "== ${SPEC%%:*} $B"
-              TEST_RUNNER_LOOK_OUT="$O" xcodebuild test -project .github/tmp-look/Look.xcodeproj -scheme Look \
-                -destination "id=$U" -derivedDataPath ddlook -parallel-testing-enabled NO 2>&1 | grep -v "^ *t = " | tail -n 90 || true
-            done
-            xcrun simctl shutdown "$U"
-          done
+          U="$(xcrun simctl list devices available -j | jq -r --arg n "$DEVICE" '[.devices|to_entries[]|select(.key|test("iOS-27-2"))|.value[]|select(.name==$n)][0].udid')"
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" >/dev/null
+          O="$PWD/shots/$ID"; mkdir -p "$O"
+          xcrun simctl install "$U" new/Graphghan.app
+          TEST_RUNNER_LOOK_OUT="$O" xcodebuild test -project .github/tmp-look/Look.xcodeproj -scheme Look \
+            -destination "id=$U" -derivedDataPath ddlook -parallel-testing-enabled NO 2>&1 | grep -v "^ *t = " | tail -n 120 || true
       - name: Pictures
         if: always()
         run: |

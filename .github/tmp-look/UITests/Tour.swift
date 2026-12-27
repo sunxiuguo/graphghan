@@ -21,6 +21,12 @@ final class Tour: XCTestCase {
     func testTour() {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
+        if ProcessInfo.processInfo.environment["LOOK_OPEN"] == "1" {
+            MainActor.assumeIsolated {
+                if let hinge = XCUIDevice.shared.hinge { hinge.angle = .pi; print("HINGE \(hinge.angle)") } else { print("NO HINGE") }
+            }
+            sleep(3)
+        }
         app.launch()
         let pattern = app.staticTexts["Craigh na Dun Blanket"].firstMatch
         guard need(pattern, "pattern", 60) else { return }
@@ -57,15 +63,17 @@ final class Tour: XCTestCase {
         shot("08-work-20")
         XCUIDevice.shared.orientation = .landscapeLeft
         shot("09-work-landscape")
-        XCUIDevice.shared.press(.home)
-        shot("10-home-landscape")
         XCUIDevice.shared.orientation = .portrait
-        shot("11-home")
-        app.activate()
         sleep(2)
-        shot("12-back")
         let ahead = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'ahead' OR label CONTAINS[c] 'whole'")).firstMatch
         if ahead.exists { ahead.tap(); shot("13-ahead") }
+        if let back = Optional(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to'")).firstMatch), back.exists { back.tap() }
+        let close = app.buttons["Close"].firstMatch
+        print("CLOSE frame \(close.frame) window \(app.windows.firstMatch.frame) hittable \(close.isHittable)")
+        close.tap()
+        sleep(2)
+        shot("14-closed")
+        if app.buttons["Close"].firstMatch.exists { XCTFail("Close did nothing"); print("MISSING close did nothing") }
         print("TREE\n\(app.debugDescription)")
     }
 }
