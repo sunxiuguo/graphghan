@@ -31,6 +31,8 @@ import Testing
             return error.code
         } catch let error as SequenceError {
             return error.code
+        } catch let error as DecodingError {
+            return PatternBundle.code(of: error)
         }
         return nil
     }

@@ -108,13 +108,13 @@ public struct PatternBundle: Sendable {
         } else {
             guard !manifest.charts.isEmpty else { throw BundleError.noCharts }
         }
-        // The library card and Start open the default chart: none, or two, leaves that to chance.
-        let defaults = manifest.charts.filter(\.isDefault).count
-        guard manifest.charts.isEmpty || defaults == 1 else { throw BundleError.defaultCharts(defaults) }
         var seen = Set<String>()
         for entry in manifest.charts where !seen.insert(entry.path).inserted {
             throw BundleError.duplicateChartPath(entry.path)
         }
+        // The library card and Start open the default chart: none, or two, leaves that to chance.
+        let defaults = manifest.charts.filter(\.isDefault).count
+        guard manifest.charts.isEmpty || defaults == 1 else { throw BundleError.defaultCharts(defaults) }
 
         // A piece is exactly one of a chart (naming a `charts[]` entry) or written rows (with its
         // id); checked before the paths are, so its rows files join the paths every entry needs.
@@ -193,7 +193,7 @@ public struct PatternBundle: Sendable {
 
     /// The code of a problem inside one of the bundle's documents. Anything but the readers' own
     /// errors is a file that did not decode.
-    private static func code(of error: any Error) -> String {
+    static func code(of error: any Error) -> String {
         switch error {
         case let error as ChartError: error.code
         case let error as SequenceError: error.code
