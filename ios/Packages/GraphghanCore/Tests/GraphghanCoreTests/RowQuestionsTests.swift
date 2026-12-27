@@ -66,6 +66,23 @@ struct RowQuestionsTests {
         #expect(forced.draft == Self.draft && forced.record.rowsAnswered.isEmpty)
     }
 
+    /// A bordered blanket whose border GridChart marked "no stitch", with rows that name the border: a
+    /// written row that puts the border inside the motif would make a chart that does not open.
+    @Test func aRowThatWouldBreakTheBackgroundCannotBeTaken() throws {
+        let rows = [Row(row: 1, runs: [("L", 2), ("K", 3), ("L", 2)], total: nil), Row(row: 2, runs: [("L", 1), ("K", 2), ("W", 2), ("K", 1), ("L", 1)], total: nil),
+                    Row(row: 3, runs: [("L", 1), ("K", 2), ("L", 2), ("K", 1), ("L", 1)], total: nil), Row(row: 4, runs: [("L", 2), ("K", 3), ("L", 2)], total: nil)]
+        let codes = ["L", "K", "W"]
+        let found = Evidence.compare(grid: Self.grid, width: 7, height: 4, rows: rows, codes: codes, colours: [], ground: 0)
+        let asked = ChartQuestions(found, grid: Self.grid, width: 7, height: 4, palette: Self.palette, written: rows, codes: codes)
+        #expect(asked.rows.map(\.row) == [3] && asked.rows[0].asWritten == nil)
+        #expect(asked.rows[0].why == "It puts light blue among the stitches, and the chart keeps that colour for its background.")
+    }
+
+    @Test func aRowTakenAsWrittenIsAChartThatOpens() throws {
+        let taken = Self.questions(Self.rows(3, [("W", 1), ("K", 4)])).apply([3: .written], to: Self.draft, record: Self.record)
+        #expect(try Chart.load(ChartWriter.encode(taken.draft).data).height == 4)
+    }
+
     @Test func aRowWrittenTwiceOrInAnotherColourSaysWhy() throws {
         let twice = Self.rows() + [Row(row: 2, runs: [("K", 5)], total: nil)]
         #expect(try #require(Self.questions(twice).rows.first).why == "Row 2 is written 2 times.")

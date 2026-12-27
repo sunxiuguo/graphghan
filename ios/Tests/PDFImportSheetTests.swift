@@ -101,7 +101,7 @@ import ProseReaderKit
 
     @Test(arguments: [("pdf-import-row-questions", ColorScheme.light, DynamicTypeSize.large),
                       ("pdf-import-row-questions-dark", .dark, .large),
-                      ("pdf-import-row-questions-large-text", .light, .accessibility3)])
+                      ("pdf-import-row-questions-large-text", .light, .accessibility3)] as [(String, ColorScheme, DynamicTypeSize)])
     @MainActor func rowQuestionsSnapshot(name: String, scheme: ColorScheme, type: DynamicTypeSize) throws {
         let state = PDFImportState(fileName: "drawn.pdf")
         state.questions[0] = ChartQuestions(rows: [Self.question(5), Self.question(12), Self.question(14, fits: false)])
@@ -139,6 +139,47 @@ import ProseReaderKit
         #expect(record.sentence?.hasPrefix("Row 9 disagrees with the chart.") == true)
         let drawn = try #require(state.reading).bundle.charts[0].chart
         #expect(drawn.id != chart.id && zip(drawn.cells, chart.cells).filter { $0 != $1 }.count == 1)
+    }
+
+    /// The line above the cards follows the answers: a row taken as written no longer "disagrees".
+    @Test func theSheetsSentenceFollowsTheAnswers() {
+        let state = PDFImportState(fileName: "drawn.pdf")
+        var record = ImportRecord(grid: true, check: .finished, rowsChecked: 15, rowsTotal: 15, rowsDisagree: [5, 9], gaugePrinted: false, problem: nil)
+        record.readings = ["picture", "rows"]
+        state.check = .done(record)
+        #expect(state.checkShown?.sentence?.hasPrefix("Rows 5 and 9 disagree") == true)
+        state.answers[0] = [5: .written]
+        #expect(state.checkShown?.sentence == "Row 9 disagrees with the chart. It was left as drawn; check it against the PDF.")
+        state.answers[0] = [5: .written, 9: .drawn]
+        #expect(state.checkShown?.sentence == "You settled every row that differed from its written instructions.")
+    }
+
+    @Test func tooManyRowsAreKeptAsDrawnAtOnce() {
+        let state = PDFImportState(fileName: "drawn.pdf")
+        state.questions[0] = ChartQuestions(rows: (1...13).map { Self.question($0) })
+        RowQuestionsSection(state: state, chart: 0, palette: Self.palette).keepAll()
+        #expect(state.answers[0]?.count == 13 && state.answers[0]?.values.allSatisfy { $0 == .drawn } == true)
+    }
+
+    /// An answer on the second chart of a pieced PDF goes into that chart and no other.
+    @Test func anAnswerGoesIntoItsOwnPiece() async throws {
+        let model = try await make(rowReader: nil, modelUnavailable: "needs iOS 26")
+        let state = try await readBag(model)
+        let back = try #require(state.reading?.pieced?.charts[1])
+        let first = try #require(back.draft.rows.last)
+        let other = try #require(back.draft.rows.first { $0 != first })
+        let record = ImportRecord(grid: true, check: .finished, rowsChecked: 15, rowsTotal: 15, rowsDisagree: [1], gaugePrinted: false, problem: nil)
+        await state.checkTask?.value
+        state.questions[1] = ChartQuestions(rows: [RowQuestion(row: 1, line: back.draft.rows.count - 1, drawn: [], written: [], asWritten: other, why: nil)])
+        state.answers[1] = [1: .written]
+        state.pieceChecks[1] = .done(record)
+        await model.addImportedPDF()
+        let slug = try #require(model.libraryPath.first?.slug)
+        let pieces = try #require(await model.localPatterns.manifest(for: slug)?.pieces)
+        let saved = try await model.charts.chart(id: try #require(pieces[1].chart))
+        #expect(saved.document.rows.last == other && Array(saved.document.rows.dropLast()) == Array(back.draft.rows.dropLast()))
+        let front = try await model.charts.chart(id: try #require(pieces[0].chart))
+        #expect(front.document.rows == state.reading?.pieced?.charts[0].draft.rows)
     }
 
     /// Answers belong to the chart, not to its place or its title in the review list.

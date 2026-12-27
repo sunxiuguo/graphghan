@@ -704,6 +704,14 @@ import ProseReaderKit
         #expect(question.why == "It uses RS, which isn't one of this chart's colours.")
     }
 
+    /// How far a check got, as Python counts it: a misread number is no progress, and a gap ends it.
+    @Test func theCheckReachesTheFirstRowNobodyCompared() {
+        #expect(PDFImporter.reached([1, 2, 4, 5], asked: [3, 30], written: [1, 2, 30, 4, 5], unread: 0, total: 77) == 5)
+        #expect(PDFImporter.reached([1, 2, 4, 5], asked: [], written: [1, 2, 4, 5], unread: 0, total: 77) == 2)
+        #expect(PDFImporter.reached([1, 2, 4, 5], asked: [], written: [1, 2, 4, 5], unread: 1, total: 77) == 5)
+        #expect(PDFImporter.reached([], asked: [1], written: [1], unread: 0, total: 77) == 0)
+    }
+
     /// A row taken as written goes into the chart that is saved, and only that row (#264).
     @Test func aRowTakenAsWrittenIsTheChartsRow() async throws {
         let base = try await make()

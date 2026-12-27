@@ -44,6 +44,14 @@ final class PDFImportState {
         return asked.apply(given, to: draft, record: record)
     }
 
+    /// A check's record as the answers so far leave it, for the words on the sheet.
+    func asLeft(_ record: ImportRecord, chart: Int) -> ImportRecord {
+        guard let given = answers[chart], !given.isEmpty else { return record }
+        var left = record
+        left.rowsAnswered = given.keys.sorted()
+        return left
+    }
+
     /// The chart pieces being checked, in the order they are checked, with the rows each is
     /// checked against: what "Skip the check" settles when it stops them.
     var pieceCheckPlan: [(chart: Int, section: RowSection)] = []
@@ -107,7 +115,7 @@ final class PDFImportState {
         var lines: [Int: String] = [:]
         for piece in draft?.pieces ?? [] {
             guard let chart = chartIndex(ofPiece: piece.id), case .done(let record) = pieceChecks[chart],
-                  let line = Self.checkSentence(record) else { continue }
+                  let line = Self.checkSentence(asLeft(record, chart: chart)) else { continue }
             lines[piece.id] = line
         }
         return lines
@@ -140,7 +148,7 @@ final class PDFImportState {
     /// The one-chart check's, once it is done.
     var checkShown: CheckShown? {
         guard case .done(let record) = check else { return nil }
-        return shown(record)
+        return shown(asLeft(record, chart: 0))
     }
 
     /// Each checked chart piece's, keyed by `OutlineDraft.Piece.id`.
@@ -148,7 +156,7 @@ final class PDFImportState {
         var result: [Int: CheckShown] = [:]
         for piece in draft?.pieces ?? [] {
             guard let chart = chartIndex(ofPiece: piece.id), case .done(let record) = pieceChecks[chart] else { continue }
-            result[piece.id] = shown(record)
+            result[piece.id] = shown(asLeft(record, chart: chart))
         }
         return result
     }
@@ -237,7 +245,7 @@ struct PDFImportSheet: View {
                                 Button("Skip the check") { model.skipPDFCheck() }.font(Font.Heather.caption)
                             }
                         case .done(let record):
-                            CheckResult(state: state, shown: state.shown(record), alignment: .center)
+                            CheckResult(state: state, shown: state.shown(state.asLeft(record, chart: 0)), alignment: .center)
                             if let palette = state.reading?.draft.palette {
                                 RowQuestionsSection(state: state, chart: 0, palette: palette)
                             }

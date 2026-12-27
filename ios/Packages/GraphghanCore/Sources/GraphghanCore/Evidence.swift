@@ -75,7 +75,8 @@ public struct Comparison: Sendable, Equatable {
         self.ground = ground
     }
 
-    /// The question about the chart as a whole, when there is one; no single row is asked about then.
+    /// The questions about the chart as a whole. Two colours under one code can come with rows of their own;
+    /// the others explain every row at once.
     public var whole: [Finding] { findings.filter { $0.row == nil } }
 }
 

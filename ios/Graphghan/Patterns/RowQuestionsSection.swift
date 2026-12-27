@@ -19,6 +19,9 @@ struct RowQuestionsSection: View {
             VStack(alignment: .leading, spacing: 12) {
                 if rows.count > Self.most {
                     Text(Self.tooMany(rows.count)).font(Font.Heather.caption).foregroundStyle(Color.ink2)
+                    if rows.contains(where: { state.answers[chart]?[$0.row] == nil }) {
+                        Button("Keep all as drawn") { keepAll() }.font(Font.Heather.caption)
+                    }
                 } else {
                     Text(Self.intro(rows.count)).font(Font.Heather.caption).foregroundStyle(Color.ink2)
                     ForEach(rows) { q in
@@ -30,6 +33,10 @@ struct RowQuestionsSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    func keepAll() {
+        state.answers[chart] = Dictionary(uniqueKeysWithValues: rows.map { ($0.row, .drawn) })
     }
 
     nonisolated static func intro(_ rows: Int) -> String {
@@ -52,9 +59,7 @@ struct RowQuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Row \(question.row)").font(Font.Heather.body).foregroundStyle(Color.ink)
-            if question.drawn.isEmpty {
-                EmptyView()
-            } else {
+            if !question.drawn.isEmpty {
                 choice("As drawn", question.drawn, .drawn, enabled: true)
             }
             if !question.written.isEmpty {
@@ -87,9 +92,8 @@ struct RowQuestionCard: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): \(Self.words(runs, palette))")
-        .accessibilityAddTraits(answer == value ? [.isButton, .isSelected] : .isButton)
+        .accessibilityLabel("Row \(question.row), \(title.lowercased()): \(Self.words(runs, palette))")
+        .accessibilityAddTraits(answer == value ? .isSelected : [])
     }
 
     /// The row in the order it is worked, each colour as long as its stitches.
@@ -116,8 +120,10 @@ struct RowQuestionCard: View {
     /// "2 cream, 5 green": the chart's names for its colours, or the printed code when it has none.
     nonisolated static func words(_ runs: [RowQuestion.Run], _ palette: [ChartDraft.Palette]) -> String {
         runs.map { run in
-            let name = run.colour.flatMap { palette.indices.contains($0) ? palette[$0].name.lowercased() : nil } ?? run.code
-            return "\(run.count) \(name)"
+            guard let g = run.colour, palette.indices.contains(g) else { return "\(run.count) \(run.code)" }
+            // Two colours can have one name, which then says nothing without the code.
+            let shared = palette.filter { $0.name == palette[g].name }.count > 1
+            return "\(run.count) \(palette[g].name.lowercased())" + (shared ? " (\(palette[g].code))" : "")
         }.joined(separator: ", ")
     }
 }

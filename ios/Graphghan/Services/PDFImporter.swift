@@ -383,12 +383,13 @@ struct PDFImporter: Sendable {
         let found = Evidence.compare(grid: chart.cells, width: chart.width, height: chart.height, rows: rows, codes: codes,
                                      colours: draft.palette.map(\.name), row1: row1,
                                      ground: RowsChart.background(of: chart.cells, width: chart.width, height: chart.height),
-                                     unread: max(0, total - rows.count))
+                                     // A stopped check says nothing about the rows it never reached.
+                                     unread: stopped ? chart.height : unread.count)
         let questions = ChartQuestions(found, grid: chart.cells, width: chart.width, height: chart.height, palette: draft.palette,
                                        written: rows, codes: codes, row1: row1)
         record.rowsDisagree = questions.rows.map(\.row).sorted()
-        if let whole = found.whole.first {
-            record.problem = whole.message
+        if !found.whole.isEmpty {
+            record.problem = found.whole.map(\.message).joined(separator: " ")
         } else if found.compared.isEmpty {
             // The same flooding as #179 from a second source: every row asked about and none compared.
             record.problem = Self.unreadSentence(found.findings.map { Self.unpunctuated($0.message) })
@@ -396,10 +397,31 @@ struct PDFImporter: Sendable {
         }
         // Nothing was compared, so nothing was checked: leaving `rowsChecked` at the highest row the
         // reader returned made the sentence claim a comparison that never ran.
-        if record.problem != nil { record.rowsChecked = 0 }
+        if record.problem != nil {
+            record.rowsChecked = 0
+        } else {
+            record.rowsChecked = Self.reached(found.compared, asked: record.rowsDisagree, written: rows.map(\.row), unread: unread.count, total: total)
+        }
         // Why a row was lost is said after the comparison, not instead of it.
         if record.problem == nil, !unread.isEmpty { record.problem = Self.unreadSentence(unread) }
         return CheckedChart(record: record, questions: found.compared.isEmpty ? ChartQuestions(whole: questions.whole) : questions)
+    }
+
+    /// How far from row 1 the comparison got without a gap, as Python's `_record` counts it. A row that
+    /// was asked about does not stop it, and nor do as many gaps as there are rows nobody could read.
+    static func reached(_ compared: [Int], asked: [Int], written: [Int], unread: Int, total: Int) -> Int {
+        guard let last = compared.max(), last >= 1 else { return 0 }
+        let known = Set(compared + asked), numbers = Set(written)
+        var reached = 0
+        var gaps = unread
+        for n in 1...last {
+            if !known.contains(n) {
+                if numbers.contains(n) || gaps == 0 { break }
+                gaps -= 1
+            }
+            reached = n
+        }
+        return min(reached, total)
     }
 
     /// A question's sentence inside another sentence.

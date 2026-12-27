@@ -83,10 +83,13 @@ public struct ChartQuestions: Sendable, Equatable {
             var why: String?
             if finding.code != "src.row" {
                 why = finding.message
-            } else if let unknown = runs.first(where: { $0.colour == nil }) {
-                why = "It uses \(unknown.code), which isn't one of this chart's colours."
             } else if w.stitches != columns.count {
                 why = "It is written as \(PictureChart.stitches(w.stitches)), and the chart has \(columns.count) there."
+            } else if let unknown = runs.first(where: { $0.colour == nil }) {
+                let k = codes.firstIndex(of: unknown.code)
+                let several = found.pairing.values.filter { $0 == k }.count > 1
+                why = several ? "The chart has more than one colour where it says \(unknown.code)."
+                    : "It uses \(unknown.code), which isn't one of this chart's colours."
             }
             var asWritten: String?
             if why == nil {
@@ -94,7 +97,15 @@ public struct ChartQuestions: Sendable, Equatable {
                 if leftward { cells.reverse() }
                 var new = cellsDrawn.map(Int.init)
                 for (x, c) in zip(columns, cells) { new[x] = c }
-                asWritten = ChartWriter.runString(Self.runs(new).map { (code: palette[$0.colour].code, count: $0.count) })
+                // A chart with a background colour does not open when a row has that colour between two
+                // stitches, or nothing else.
+                let empty = palette.firstIndex { $0.use == ChartDraft.Palette.noStitch }
+                let worked = new.indices.filter { new[$0] != empty }
+                if let empty, worked.isEmpty || worked[worked.count - 1] - worked[0] + 1 != worked.count {
+                    why = "It puts \(palette[empty].name.lowercased()) among the stitches, and the chart keeps that colour for its background."
+                } else {
+                    asWritten = ChartWriter.runString(Self.runs(new).map { (code: palette[$0.colour].code, count: $0.count) })
+                }
             }
             asked.append(RowQuestion(row: row, line: y, drawn: drawn, written: runs, asWritten: asWritten, why: why))
         }

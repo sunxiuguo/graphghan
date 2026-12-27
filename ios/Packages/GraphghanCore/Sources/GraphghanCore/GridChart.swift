@@ -75,6 +75,7 @@ public struct ImportRecord: Sendable, Equatable {
     /// when there is nothing to say.
     public var sentence: String? {
         let rowsDisagree = openRows
+        let disagree = rowsDisagree.isEmpty ? "" : " " + Self.disagreeSentence(rowsDisagree, settled: !rowsAnswered.isEmpty)
         if problem == Self.modelBusy {
             // How far it got before the model stopped answering is the whole of what tells a
             // refusal that began at once apart from one that set in part way down (#176).
@@ -89,16 +90,19 @@ public struct ImportRecord: Sendable, Equatable {
         // the chart" when nothing had been compared at all (#176).
         if let problem, rowsUnread > 0, rowsChecked > 0 {
             let lost = "\(rowsUnread) written row\(rowsUnread == 1 ? "" : "s") couldn't be read (\(problem))."
-            let disagree = rowsDisagree.isEmpty ? "" : " " + Self.disagreeSentence(rowsDisagree)
             // A check that was stopped part way has rows nobody looked at, and they are not
             // "the rest agree": only the rows actually reached were compared.
             if check == .stopped, rowsChecked < rowsTotal {
                 return lost + " Checked up to row \(rowsChecked); \(rowsChecked + 1)–\(rowsTotal) not checked." + disagree
             }
-            return lost + (rowsDisagree.isEmpty ? " The rest agree with the chart." : disagree)
+            if rowsDisagree.isEmpty { return lost + (rowsAnswered.isEmpty ? " The rest agree with the chart." : " You settled every other row that differed.") }
+            return lost + disagree
         }
         // A question about the whole chart is a sentence of its own (#264).
-        if let problem, problem.hasSuffix(".") { return problem + " The chart is as drawn." }
+        if let problem, problem.hasSuffix("."), !readings.isEmpty {
+            let lost = rowsUnread > 0 ? " \(rowsUnread) row\(rowsUnread == 1 ? "" : "s") could not be read at all." : ""
+            return problem + lost + (rowsDisagree.isEmpty ? " The chart is as drawn." : disagree)
+        }
         if let problem {
             let lost = rowsUnread > 0 ? " \(rowsUnread) row\(rowsUnread == 1 ? "" : "s") could not be read at all." : ""
             return "Written rows could not be compared with the chart: \(problem)." + lost
@@ -110,20 +114,23 @@ public struct ImportRecord: Sendable, Equatable {
         case .noRows: return nil
         case .unavailable: return "Written rows not checked on this iPhone."
         case .stopped where rowsChecked < rowsTotal:
-            let disagree = rowsDisagree.isEmpty ? "" : " " + Self.disagreeSentence(rowsDisagree)
             return "Written rows checked up to row \(rowsChecked); \(rowsChecked + 1)–\(rowsTotal) not checked." + disagree
-        case .stopped: return rowsDisagree.isEmpty ? nil : Self.disagreeSentence(rowsDisagree)  // stopped after the last row: nothing unchecked
-        case .finished: return rowsDisagree.isEmpty ? nil : Self.disagreeSentence(rowsDisagree)
+        case .stopped: return rowsDisagree.isEmpty ? nil : Self.disagreeSentence(rowsDisagree, settled: !rowsAnswered.isEmpty)  // stopped after the last row: nothing unchecked
+        case .finished: return rowsDisagree.isEmpty ? nil : Self.disagreeSentence(rowsDisagree, settled: !rowsAnswered.isEmpty)
         }
     }
 
     /// "Rows 12, 40 and 41 disagree with the chart. The chart is as drawn; check those rows against the PDF."
-    static func disagreeSentence(_ rows: [Int]) -> String {
+    /// `settled`: the maker took other rows as written, so not all of the chart is as drawn.
+    static func disagreeSentence(_ rows: [Int], settled: Bool = false) -> String {
         let list: String
         switch rows.count {
         case 1: list = "Row \(rows[0]) disagrees"
         case 2: list = "Rows \(rows[0]) and \(rows[1]) disagree"
         default: list = "Rows " + rows.dropLast().map(String.init).joined(separator: ", ") + " and \(rows[rows.count - 1]) disagree"
+        }
+        if settled {
+            return "\(list) with the chart. " + (rows.count == 1 ? "It was left as drawn; check it against the PDF." : "They were left as drawn; check them against the PDF.")
         }
         return "\(list) with the chart. The chart is as drawn; check those rows against the PDF."
     }
