@@ -178,3 +178,14 @@ def test_a_strip_of_the_chart_is_compared_where_it_shows():
     rows = misread(rows, 7, [["K", 12]])  # outside the strip: nothing to compare it with
     c = evidence.compare(CHART[ys, xs], rows, CODES, "bottom-right", size=CHART.shape, shown=(ys, xs))
     assert [(f.code, f.where) for f in c.findings] == [("src.row", {"row": 2})] and c.compared == [1, 2, 3]
+
+
+def test_a_colour_drawn_only_on_a_misread_row_keeps_its_own_code():
+    chart = np.where(CHART == 2, 0, CHART)
+    chart[0, 9:] = 2
+    rows = misread(written(chart), 8, [["K", 6], ["W", 4], ["K", 2]])
+    c = evidence.compare(chart, rows, CODES, "bottom-right")
+    assert c.pairing == {0: 0, 1: 1, 2: 2}
+    assert [(f.code, f.where) for f in c.findings] == [("src.row", {"row": 8})] and "3 R" in c.findings[
+        0
+    ].message

@@ -25,11 +25,13 @@ import numpy as np
 import pypdfium2 as pdfium
 from PIL import Image
 
+from . import evidence as ev
 from . import prose as pr
 from . import rasterchart as rc
 from .chartdoc import CODE_RE, TECHNIQUE_ROWS, chart_id, validate_document
 from .export import chart_png, palette_entries, rows_to_strings
 from .exporters import read_csv, read_oxs, read_png
+from .findings import Finding
 from .palette import Palette
 from .pdf import CHART_HEADER, KEY_TITLE
 
@@ -59,6 +61,8 @@ class ImportResult:
     regions: list[str] = field(default_factory=list)  # every grid found, as text, chosen first
     warnings: list[str] = field(default_factory=list)
     meta: dict = field(default_factory=dict)  # title and friends when the source carries them
+    findings: list[Finding] = field(default_factory=list)  # where the readings disagree, and what looks off
+    record: dict | None = None  # what was read and compared: `ext.graphghan.import` (#264)
 
     @property
     def width(self) -> int:
@@ -323,8 +327,9 @@ def import_file(
     rows_source: str = "auto",
 ) -> ImportResult:
     """Read the file into an ImportResult. `prose` is a prose.json document or its path; a
-    graphghan-made PDF supplies its own when none is given. `rows_source` is auto (written rows
-    when present), written, or grid."""
+    graphghan-made PDF supplies its own when none is given. Where the picture and the written rows
+    disagree the picture stands (`rows_source` auto), and `findings` asks; `written` and `grid` are the
+    answer for every row at once."""
     if rows_source not in ("auto", "written", "grid"):
         raise ValueError(f"rows_source must be auto, written or grid, not {rows_source!r}")
     path = Path(path)
@@ -348,6 +353,8 @@ def import_file(
         prose = prose_from_own_pdf(path)
     if prose is not None:
         apply_prose(result, prose, rows_source)
+    elif result.grid is not None:
+        result.record = _record(result, [], ["picture"], None, rows_source)
     return result
 
 
@@ -478,56 +485,59 @@ def _covered(doc: dict, result: ImportResult, width: int, height: int) -> tuple[
     return None
 
 
-def _match_by_rows(result: ImportResult, entries: list[dict], written: np.ndarray) -> list[str]:
-    """Pair the chart's colour clusters with the key's codes by which code the written rows put
-    in those cells (a majority vote per cluster); hexes come from the chart. Returns warnings."""
+def _match_by_rows(
+    result: ImportResult, entries: list[dict], pairing: dict[int, int], ground: int | None
+) -> list[str]:
+    """Rewrite the picture's colour clusters onto the key, as the rows pair them (`evidence.compare`:
+    the code they put on most of each cluster's cells); hexes come from the chart. A second colour the
+    rows give the same code stays a colour of its own, and that is asked about. Returns warnings."""
     warnings: list[str] = []
     codes = [e["code"] for e in entries]
-    mapping: dict[int, int] = {}
-    for g in range(len(result.palette)):
-        cells = written[result.grid == g]
-        if cells.size == 0:
+    palette = [dict(e) for e in entries]
+    remap = np.zeros(len(result.palette), dtype=np.uint8)
+    shares = np.bincount(result.grid.ravel(), minlength=len(result.palette))
+    by_key: dict[int, list[int]] = {}
+    for g, k in pairing.items():
+        by_key.setdefault(k, []).append(g)
+    placed = set()
+    for k, clusters in by_key.items():
+        clusters.sort(key=lambda g: -shares[g])
+        main, *others = clusters
+        remap[main] = k
+        placed.add(main)
+        if others:
+            hexes = " and ".join(result.palette[g]["hex"] for g in clusters)
+            message = f"The picture has {hexes} where the rows say {entries[k]['code']}."
+            result.findings.append(Finding("src.colours", message, "ask", "proved", {"code": codes[k]}))
+        shown = result.palette[main]["hex"]
+        if not palette[k].get("hex"):
+            palette[k]["hex"] = shown
+        elif palette[k]["hex"].lower() != shown.lower():
+            warnings.append(
+                f"key colour {entries[k]['code']} is {palette[k]['hex']}, the chart shows {shown}"
+            )
+    for g, own in enumerate(result.palette):
+        if g in placed or not shares[g]:
             continue
-        counts = np.bincount(cells, minlength=len(codes))
-        k = int(counts.argmax())
-        share = counts[k] / cells.size
-        if share < 0.9:
-            warnings.append(
-                f"chart colour {result.palette[g]['hex']} is {codes[k]!r} in {share:.0%} of its cells and other "
-                "codes elsewhere; the rows and the picture disagree there"
-            )
-        mapping[g] = k
-    claimed = list(mapping.values())
-    if len(set(claimed)) != len(claimed):
-        dup = sorted({codes[k] for k in claimed if claimed.count(k) > 1})
-        raise ValueError(
-            f"two chart colours both read as {dup} in the written rows; the picture has more colours than the key, or a row is wrong"
-        )
-    unmatched = [result.palette[g]["hex"] for g in range(len(result.palette)) if g not in mapping]
-    if unmatched:
-        raise ValueError(
-            f"chart colours {unmatched} fall on no written row; the picture and the rows do not line up"
-        )
-    for g, k in mapping.items():
-        if not entries[k].get("hex"):
-            entries[k]["hex"] = result.palette[g]["hex"]
-        elif entries[k]["hex"].lower() != result.palette[g]["hex"].lower():
-            warnings.append(
-                f"key colour {entries[k]['code']} is {entries[k]['hex']}, the chart shows {result.palette[g]['hex']}"
-            )
-    for e in entries:
+        # The key has no place for it: a shaped piece's ground, or a colour the rows never tell apart.
+        remap[g] = len(palette)
+        use = "no stitch" if g == ground else own["use"]
+        palette.append({**own, "code": _spare_code([p["code"] for p in palette]), "use": use})
+    for e in palette:
         if not e.get("hex"):  # a colour the picture does not show (a strip of the chart): placeholder
-            e["hex"] = _placeholder_hex([x["hex"] for x in entries if x.get("hex")])
+            e["hex"] = _placeholder_hex([x["hex"] for x in palette if x.get("hex")])
             warnings.append(
                 f"key colour {e['code']} ({e['name']}) is on no row the picture shows and has no hex; "
                 f"placeholder {e['hex']} written, fill it in"
             )
-    remap = np.zeros(len(result.palette), dtype=np.uint8)
-    for g, k in mapping.items():
-        remap[g] = k
     result.grid = remap[result.grid]
-    result.palette = entries
+    result.palette = palette
     return warnings
+
+
+def _spare_code(taken: list[str]) -> str:
+    used = {c.lower() for c in taken}
+    return next(c for c in (_code(i) for i in range(26 * 27)) if c.lower() not in used)
 
 
 PLACEHOLDERS = ("#ff00ff", "#00ffff", "#ffff00", "#ff8000", "#8000ff", "#00ff80", "#ff0080", "#0080ff")
@@ -545,9 +555,33 @@ def _placeholder_hex(taken: list[str]) -> str:
     return PLACEHOLDERS[-1]
 
 
+def _ground(result: ImportResult, no_stitch: str | None) -> int | None:
+    """The picture's index for a shaped piece's ground: the colour the prose names, or the one in at least
+    three of the four corners when it leaves every row one unbroken run (as the phone decides it)."""
+    if no_stitch:
+        return next((i for i, h in enumerate(result.hexes) if h.lower() == no_stitch.lower()), None)
+    g = result.grid
+    corners = [int(g[y, x]) for y in (0, -1) for x in (0, -1)]
+    ground = next((c for c in corners if corners.count(c) >= 3), None)
+    if ground is None:
+        return None
+    for row in g:
+        stitched = np.flatnonzero(row != ground)
+        if not len(stitched) or stitched[-1] - stitched[0] + 1 != len(stitched):
+            return None
+    return ground
+
+
+def _narrower(rows: list[dict], width: int) -> bool:
+    """Some written row is short of the picture and none is past it: what a shaped piece's rows are."""
+    widths = {sum(int(n) for _, n in r["runs"]) for r in rows}
+    return bool(widths) and max(widths) <= width and min(widths) < width
+
+
 def apply_prose(result: ImportResult, doc: dict, rows_source: str = "auto") -> None:
-    """Fold the prose into the result: metadata, the written rows as the grid (cross-checked
-    against the picture), and the palette paired with the key."""
+    """Fold the prose into the result: metadata, the palette paired with the key, and the written rows as
+    a second reading of the chart. The picture stands where they disagree, unless `written` says
+    otherwise."""
     result.meta.update(pr.meta_from_prose(doc))
     entries = pr.palette_entries(doc)
     chart = doc.get("chart") or {}
@@ -558,59 +592,102 @@ def apply_prose(result: ImportResult, doc: dict, rows_source: str = "auto") -> N
         if rows_source == "grid":
             return  # the caller asked for the grid and there is none: leave the no-grid result as it is
         _rows_alone(result, entries, chart, rows, row1)
+        result.record = _record(result, rows, ["rows"], None, rows_source)
         return
-    use_rows = bool(rows) and rows_source != "grid"
     clustered = (
         result.kind in ("raster", "pdf", "pixels")
         and bool(result.palette)
         and result.palette[0]["code"] == "A"
         and not any(p.get("yarn") for p in result.palette)
     )
-    if use_rows:
-        width = chart.get("width") or result.width
-        height = chart.get("height") or result.height
-        codes = [e["code"] for e in entries] if entries else result.codes
-        written, problems = pr.written_to_grid(rows, codes, width, height, row1)
-        if problems:
-            raise ValueError("written rows: " + "; ".join(problems))
-        covered = _covered(doc, result, width, height)
-        if covered is None:
-            raise ValueError(
-                f"the picture reads {result.width}x{result.height} but the written rows give {width}x{height}; "
-                "say which rows and columns the picture shows in chart.pages"
-            )
-        ys, xs = covered
-        if entries and clustered:
-            result.warnings += _match_by_rows(result, entries, written[ys, xs])
-        elif entries:
-            _names_by_code(result, entries)
-        mismatches, error = pr.cross_check(written[ys, xs], result.grid, row1)
-        if error:
-            raise ValueError("written rows against the chart: " + error)
-        result.warnings += [f"written rows against the chart: {m}" for m in mismatches]
-        shown = ys.stop - ys.start
-        partial = "" if shown == height else f" (the picture shows {shown} of the {height} rows)"
-        result.meta["cross_check"] = (
-            f"{len(rows)} written rows, {len(mismatches)} disagree with the chart{partial}"
-        )
-        result.meta["checked_against_grid"] = True
-        result.grid = written
-        result.kind = result.kind + "+rows"
-    else:
+    if not rows:
         if entries and clustered:
             result.warnings += _match_palette(result, entries)
         elif entries:
             _names_by_code(result, entries)
-        if rows:
-            result.warnings += [
-                f"written rows not used (--rows grid): {w}"
-                for w in pr.row_total_problems(rows, result.width)
-                + pr.row_number_problems(rows, result.height)
-            ]
+        result.record = _record(result, rows, ["picture"], None, rows_source)
+    else:
+        _apply_rows(result, doc, rows, entries, clustered, rows_source)
     if chart.get("no_stitch"):
         for p in result.palette:
             if p["hex"] and p["hex"].lower() == chart["no_stitch"].lower():
                 p["use"] = p["use"] or "no stitch"
+
+
+def _apply_rows(result, doc, rows, entries, clustered, rows_source) -> None:
+    chart = doc.get("chart") or {}
+    row1 = result.meta["row1"]
+    width, height = chart.get("width") or result.width, chart.get("height") or result.height
+    codes = [e["code"] for e in entries] if entries else result.codes
+    covered = _covered(doc, result, width, height)
+    if covered is None:
+        # The key says one size and the picture has another: compared as they are, which says so.
+        width, height = result.width, result.height
+        covered = slice(0, height), slice(0, width)
+    ground = _ground(result, chart.get("no_stitch")) if _narrower(rows, width) else None
+    compared = ev.compare(
+        result.grid, rows, codes, row1, background=ground, size=(height, width), shown=covered
+    )
+    if clustered and entries:
+        if compared.pairing:
+            result.warnings += _match_by_rows(result, entries, compared.pairing, ground)
+        else:
+            result.warnings += _match_palette(result, entries)
+    elif entries:
+        _names_by_code(result, entries)
+    result.findings += compared.findings
+    result.record = _record(result, rows, ["picture", "rows"], compared, rows_source)
+    strip = covered != (slice(0, height), slice(0, width))
+    if rows_source == "written" or (strip and rows_source == "auto"):
+        if result.record.get("problem") and rows_source == "auto":
+            raise ValueError(
+                f"{result.record['problem']} The picture shows only part of the chart, so one of them has to "
+                "stand alone: --rows written or --rows grid"
+            )
+        written, problems = pr.written_to_grid(rows, codes, width, height, row1)
+        if problems:
+            raise ValueError("written rows: " + "; ".join(problems))
+        if rows_source != "written":  # the rows are the only reading of what the picture leaves out
+            written[covered] = result.grid
+        result.grid = written
+        result.palette = [p for i, p in enumerate(result.palette) if i < len(codes) or (written == i).any()]
+        result.kind += "+rows"
+    partial = (
+        f" (the picture shows {covered[0].stop - covered[0].start} of the {height} rows)" if strip else ""
+    )
+    result.meta["cross_check"] = _cross_check_line(result.record) + partial
+    result.meta["checked_against_grid"] = True
+
+
+def _cross_check_line(record: dict) -> str:
+    if record.get("problem"):
+        return f"{record['rows_total']} written rows, not compared with the chart: {record['problem']}"
+    return f"{record['rows_total']} written rows, {len(record['rows_disagree'])} disagree with the chart"
+
+
+def _record(result: ImportResult, rows: list[dict], readings, compared, rows_source: str) -> dict:
+    """`ext.graphghan.import`: the phone's `ImportRecord` keys, what was read, and what a person settled."""
+    asked = sorted({f.where["row"] for f in compared.findings if "row" in f.where}) if compared else []
+    whole = next((f.message for f in compared.findings if "row" not in f.where), None) if compared else None
+    if any(r.get("total") is not None for r in rows):
+        readings = [*readings, "totals"]
+    if result.meta.get("size_in"):
+        readings = [*readings, "size"]
+    record = {
+        "source": Path(result.source).suffix.lstrip(".").lower(),
+        "grid": "picture" in readings,
+        "check": "finished" if compared else "none",
+        "rows_checked": max(compared.compared, default=0) if compared else 0,
+        "rows_total": len(rows),
+        "rows_disagree": asked,
+        "rows_unread": 0,
+        "gauge_printed": "gauge" in result.meta,
+        "readings": readings,
+        "rows_answered": asked if rows_source != "auto" else [],
+    }
+    if whole:
+        record["problem"] = whole
+    return record
 
 
 def _rows_alone(result: ImportResult, entries: list[dict], chart: dict, rows: list[dict], row1: str) -> None:
@@ -899,17 +976,28 @@ def report_md(result: ImportResult, folder: Path, title: str) -> str:
     for i, p in enumerate(result.palette):
         lines.append(f"- `{p['code']}` {p['name']} {p['hex']}: {int(counts[i]):,} cells")
     if result.meta.get("cross_check"):
-        how = (
-            "the written rows are the chart; the grid was the cross-check"
-            if result.meta.get("checked_against_grid")
-            else "the written rows are the chart; there was no picture to check them against"
-        )
+        if not result.meta.get("checked_against_grid"):
+            how = "the written rows are the chart; there was no picture to check them against"
+        elif result.kind.endswith("+rows"):
+            how = "the written rows are the chart; the picture was the check"
+        else:
+            how = "the picture is the chart; the written rows were the check"
         lines += ["", "## Written rows", "", f"- {result.meta['cross_check']} ({how})"]
+    questions = [f.message for f in result.findings if f.severity == "ask"]
+    if questions:
+        lines += ["", "## Questions", ""] + [f"- {q}" for q in questions]
+        lines += [
+            "",
+            "Look at the source for each. `--rows written` takes the written rows for all of them, and",
+            "`--rows grid` the picture. The chart in this folder is "
+            + ("as written." if result.kind.endswith("+rows") else "as drawn."),
+        ]
     if result.meta.get("uncertain"):
         lines += ["", "## The reader was unsure of", ""] + [f"- {u}" for u in result.meta["uncertain"]]
     if result.regions:
         lines += ["", "## Grids found", ""] + [f"- {r}" for r in result.regions]
-    lines += ["", "## Warnings", ""] + ([f"- {w}" for w in result.warnings] or ["- none"])
+    notes = result.warnings + [f.message for f in result.findings if f.severity != "ask"]
+    lines += ["", "## Warnings", ""] + ([f"- {w}" for w in notes] or ["- none"])
     lines += [
         "",
         "## Next",

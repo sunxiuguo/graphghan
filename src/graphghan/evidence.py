@@ -107,7 +107,7 @@ def compare(
             f"The rows and the picture don't look like the same chart: at most {likeliest.alike} of {seen} "
             "rows are close, whichever corner row 1 starts in."
         )
-        return Comparison([*findings, _ask("src.unrelated", message)], row1, [], likeliest.pairing)
+        return Comparison([*findings, _ask("src.unrelated", message)], row1)
     findings += _row_asks(picture, usable, codes, stated, height, width, window)
     findings.sort(key=lambda f: f.where.get("row", 0))
     compared = sorted([*stated.exact, *stated.differ, *stated.unfit])
@@ -179,11 +179,20 @@ def _fit(picture, rows, codes, corner, background, height, width, window) -> _Fi
         laid[y, columns] = cells
         lines[r["row"]] = y - ys.start
     laid = laid[ys, xs]
-    pairing = {}
+    pairing: dict[int, int] = {}
+    votes = {}
     for g in np.unique(picture):
         under = laid[(picture == g) & (laid >= 0)]
         if under.size and g != background:
-            pairing[int(g)] = int(np.bincount(under, minlength=len(codes)).argmax())
+            count = np.bincount(under, minlength=len(codes))
+            pairing[int(g)] = int(count.argmax())
+            votes[int(g)] = int(count.max())
+    # A colour drawn only where a row was misread takes that row's code. When the key has one code to
+    # spare and the picture one colour too many, they are each other's.
+    twice = [g for g, k in pairing.items() if any(pairing[o] == k and votes[o] > votes[g] for o in pairing)]
+    spare = set(range(len(codes))) - set(pairing.values())
+    if len(twice) == len(spare) == 1:
+        pairing[twice[0]] = spare.pop()
     drawn = np.array([pairing.get(g, -1) for g in range(int(picture.max(initial=0)) + 1)])[picture]
     exact, differ, alike = [], [], 0
     for n, y in lines.items():

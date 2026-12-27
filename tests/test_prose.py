@@ -106,23 +106,6 @@ def test_unknown_code_is_named():
     assert problems == ["row 1 uses code 'Q', not in the palette ['A', 'B', 'C'] (\"Row 1\")"]
 
 
-def test_cross_check_reports_a_row_and_its_first_column():
-    other = DISPLAY.copy()
-    other[1, 3] = 2  # display row 1 = written row 3 (bottom-right), column from the right = 5 - 3 = 2
-    mismatches, error = prose.cross_check(DISPLAY, other)
-    assert mismatches == ["row 3: 1 cell(s) differ from the chart, first at column 2"] and error is None
-
-
-def test_cross_check_flags_a_flipped_orientation():
-    mismatches, error = prose.cross_check(DISPLAY, DISPLAY[::-1])
-    assert len(mismatches) == 4 and error and "flipped top to bottom" in error
-
-
-def test_cross_check_size_mismatch_is_an_error():
-    _, error = prose.cross_check(DISPLAY, DISPLAY[:, :4])
-    assert error == "written rows give 5x4, the chart reads 4x4"
-
-
 def test_gauge_and_size_convert_to_inches():
     assert prose.gauge_per_inch({"stitches": 20, "rows": 20, "over": {"value": 10, "unit": "cm"}}) == (
         5.08,

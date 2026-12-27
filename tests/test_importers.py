@@ -4,6 +4,8 @@ from pathlib import Path
 import numpy as np
 import pypdfium2 as pdfium
 import pytest
+from PIL import Image
+from test_evidence import CHART, CODES, written
 
 from graphghan import exporters, importers
 from graphghan.cli import main
@@ -324,3 +326,107 @@ def test_rows_grid_with_no_grid_stays_a_no_grid_result(tmp_path):
         "there was no picture to check them against" in report
         and "the grid was the cross-check" not in report
     )
+
+
+# ---------- the picture and the written rows as two readings (#264) ----------
+
+
+def readings(tmp_path, change=None, codes=CODES):
+    """A picture of the evidence tests' chart and a prose document of its rows, `change`d first."""
+    src = tmp_path / "chart.png"
+    draw(CHART).save(src)
+    rows = written(CHART)
+    if change:
+        change(rows)
+    prose = {
+        "schema": "graphghan-import/1",
+        "palette": [{"code": c, "name": f"Colour {c}"} for c in codes],
+        "chart": {"width": 12, "height": 8, "row1": "bottom-right"},
+        "written_rows": rows,
+    }
+    return src, prose
+
+
+def draw(cells):
+    rgb = np.array([[0x1E, 0x4D, 0x3A], [0xF2, 0xE8, 0xD5], [0xD9, 0x2B, 0x1B]], dtype=np.uint8)
+    return Image.fromarray(rgb[cells])
+
+
+def recolour(rows):
+    """Row 2 all one colour: a misread that keeps its total."""
+    rows[1]["runs"] = [[rows[1]["runs"][0][0], rows[1]["total"]]]
+
+
+def test_the_picture_stands_and_the_row_is_asked_about(tmp_path):
+    src, prose = readings(tmp_path, recolour)
+    result = importers.import_file(src, prose=prose)
+    assert result.codes == CODES and np.array_equal(result.grid, CHART)
+    assert [(f.code, f.where) for f in result.findings] == [("src.row", {"row": 2})]
+    assert result.record["rows_disagree"] == [2] and result.record["rows_answered"] == []
+    assert result.record["readings"] == ["picture", "rows", "totals"]
+    report = importers.report_md(result, tmp_path, "Chart")
+    assert "## Questions" in report and result.findings[0].message in report and "as drawn" in report
+
+
+def test_written_and_grid_settle_every_row_at_once(tmp_path):
+    src, prose = readings(tmp_path, recolour)
+    rows = importers.import_file(src, prose=prose, rows_source="written")
+    picture = importers.import_file(src, prose=prose, rows_source="grid")
+    assert not np.array_equal(rows.grid, CHART) and np.array_equal(picture.grid, CHART)
+    assert rows.record["rows_answered"] == picture.record["rows_answered"] == [2]
+    assert [f.code for f in rows.findings] == [f.code for f in picture.findings] == ["src.row"]
+    assert "as written" in importers.report_md(rows, tmp_path, "Chart")
+
+
+def test_a_row_that_does_not_fill_the_chart_no_longer_stops_the_import(tmp_path):
+    def short(rows):
+        rows[1]["runs"][0][1] += 1
+        del rows[1]["total"]
+
+    src, prose = readings(tmp_path, short)
+    result = importers.import_file(src, prose=prose)
+    assert np.array_equal(result.grid, CHART) and [f.where for f in result.findings] == [{"row": 2}]
+    with pytest.raises(ValueError, match="row 2"):
+        importers.import_file(src, prose=prose, rows_source="written")
+
+
+def test_the_wrong_size_for_the_picture_is_one_question(tmp_path):
+    src, prose = readings(tmp_path, lambda rows: rows.pop())
+    prose["chart"].pop("height")
+    result = importers.import_file(src, prose=prose)
+    assert np.array_equal(result.grid, CHART) and [f.code for f in result.findings] == ["src.dimensions"]
+    assert result.record["problem"] == result.findings[0].message and result.record["rows_checked"] == 0
+    assert "not compared" in result.meta["cross_check"]
+
+
+def test_two_colours_the_rows_call_one_stay_two(tmp_path):
+    def merge(rows):
+        for r in rows:
+            r["runs"] = [["K" if code == "R" else code, n] for code, n in r["runs"]]
+
+    src, prose = readings(tmp_path, merge, codes=["K", "W"])
+    result = importers.import_file(src, prose=prose)
+    assert [f.code for f in result.findings] == ["src.colours"]
+    assert np.array_equal(result.grid, CHART) and result.codes == ["K", "W", "A"]
+    rows = importers.import_file(src, prose=prose, rows_source="written")
+    assert rows.codes == ["K", "W"]
+
+
+def test_the_cli_prints_the_question_and_still_imports(tmp_path, monkeypatch, capsys):
+    src, prose = readings(tmp_path, recolour)
+    path = tmp_path / "prose.json"
+    path.write_text(json.dumps(prose), encoding="utf-8")
+    into = tmp_path / "asked"
+    assert main(["import", str(src), "--into", str(into), "--prose", str(path)]) == 0
+    assert "question: Row 2 is drawn as" in capsys.readouterr().out and (into / "chart.png").exists()
+
+
+def test_a_strip_keeps_the_rows_it_does_not_show(tmp_path):
+    src, prose = readings(tmp_path, recolour)
+    draw(CHART[5:]).save(src)
+    prose["chart"]["pages"] = [{"page": 1, "rows": [1, 3], "cols": [1, 12]}]
+    result = importers.import_file(src, prose=prose)
+    assert np.array_equal(result.grid, CHART) and result.codes == CODES
+    assert "(the picture shows 3 of the 8 rows)" in result.meta["cross_check"]
+    assert [f.where for f in result.findings] == [{"row": 2}]
+    assert importers.import_file(src, prose=prose, rows_source="grid").height == 3

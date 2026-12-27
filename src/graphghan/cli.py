@@ -390,6 +390,8 @@ def cmd_import(args) -> int:
         print(line)
     for line in result.warnings:
         print(f"warning: {line}")
+    for f in result.findings:
+        print(f"{'question' if f.severity == 'ask' else 'warning'}: {f.message}")
     print(f"read {result.width}x{result.height} cells, {len(result.palette)} colour(s) from {src.name}")
     if args.dry_run:
         return 0
