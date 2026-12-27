@@ -12,6 +12,7 @@ public enum RowsChart {
             self.runs = runs
             self.total = total
         }
+        public var stitches: Int { runs.reduce(0) { $0 + $1.count } }
     }
 
     public struct Problems: Error, Equatable, Sendable {

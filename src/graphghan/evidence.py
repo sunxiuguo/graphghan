@@ -126,6 +126,8 @@ def compare(
     where the part is, for row 1 at each corner. `unread` rows are there but nobody could read them.
     `expected` pairs colours that a hex or a code already pairs, and `hexed` are the key's colours that
     have a hex; rows that only fit some other pairing are asked about."""
+    if not rows:
+        return Comparison([], pairing=expected or {})
     height, width = size or picture.shape
     colours = colours or [str(i) for i in range(int(picture.max(initial=0)) + 1)]
     single, findings = _usable(rows, codes, height, unread)

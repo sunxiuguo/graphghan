@@ -1,4 +1,6 @@
 import copy
+import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -340,3 +342,31 @@ def test_a_few_rows_alike_do_not_make_it_the_same_chart():
     rows[4] = written(CHART)[4]
     c = evidence.compare(CHART, rows, CODES, "bottom-right")
     assert codes_of(c) == ["src.unrelated"] and "at most 2 of 8" in c.findings[0].message
+
+
+# ---------- the cases the phone's comparison is held to as well ----------
+
+SHARED = json.loads(
+    (Path(__file__).resolve().parents[1] / "fixtures" / "verify" / "evidence.json").read_text(
+        encoding="utf-8"
+    )
+)["cases"]
+
+
+@pytest.mark.parametrize("case", SHARED, ids=[c["name"] for c in SHARED])
+def test_the_shared_cases_come_out_as_written(case):
+    c = evidence.compare(
+        np.array(case["picture"]),
+        case["rows"],
+        case["codes"],
+        case["row1"],
+        ground=case.get("ground"),
+        unread=case.get("unread", 0),
+    )
+    said = [
+        {"code": f.code, "where": {k: v for k, v in f.where.items() if k in ("row", "corner", "every_row")}}
+        for f in c.findings
+    ]
+    assert said == case["findings"] and c.compared == case["compared"]
+    assert c.pairing == {int(k): v for k, v in case["pairing"].items()}
+    assert (c.ground is not None) == case["shaped"]

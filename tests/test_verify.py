@@ -48,7 +48,8 @@ def refusals(doc):
 def test_fixtures_are_fresh(tmp_path):
     runpy.run_path(str(FIX / "generate.py"), run_name="verify_generate")["main"](tmp_path)
     generated = {p.name: p.read_bytes() for p in tmp_path.glob("*.json")}
-    assert generated == {p.name: p.read_bytes() for p in FIX.glob("*.json")}
+    by_hand = {"evidence.json"}
+    assert generated == {p.name: p.read_bytes() for p in FIX.glob("*.json") if p.name not in by_hand}
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED["charts"]))
