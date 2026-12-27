@@ -116,6 +116,7 @@ def compare(
     size: tuple[int, int] | None = None,
     shown: dict[str, tuple[slice, slice]] | None = None,
     unread: int = 0,
+    unread_rows: frozenset[int] = frozenset(),
     expected: dict[int, int] | None = None,
     hexed: frozenset[int] = frozenset(),
 ) -> Comparison:
@@ -123,14 +124,15 @@ def compare(
     names the picture's own for a person (a hex). `ground` is the picture's index that may be a shaped
     piece's ground, which no row mentions: it counts as one only when the rows fit better that way.
     When the picture shows only part of the chart, `size` is the whole chart's (height, width) and `shown`
-    where the part is, for row 1 at each corner. `unread` rows are there but nobody could read them.
+    where the part is, for row 1 at each corner. `unread` rows are there but nobody could read them,
+    and `unread_rows` are the numbers of those whose number is known.
     `expected` pairs colours that a hex or a code already pairs, and `hexed` are the key's colours that
     have a hex; rows that only fit some other pairing are asked about."""
     if not rows:
         return Comparison([], pairing=expected or {})
     height, width = size or picture.shape
     colours = colours or [str(i) for i in range(int(picture.max(initial=0)) + 1)]
-    single, findings = _usable(rows, codes, height, unread)
+    single, findings = _usable(rows, codes, height, unread, unread_rows)
     faults = {f.where.get("row") for f in findings}
     usable = [r for r in single if r["row"] not in faults]
     expected = expected or {}
@@ -142,8 +144,6 @@ def compare(
     seen = len(stated.exact) + len(stated.differ) + len(stated.unfit)
     if not seen:
         return Comparison(findings, pairing=expected)
-    if stated.ground is None and (wide := _width(usable, width)):
-        return Comparison([*findings, wide], pairing=expected)
 
     # Every other way to lay the rows, the likeliest mistake first, so that it wins a tie.
     corners = [c for c in CORNERS if c != row1]
@@ -160,6 +160,9 @@ def compare(
     if len(best.exact) * 2 > seen + len(stated.exact):
         whole = _whole_asks(best, stated, row1, seen, chart, colours)
         return Comparison([*findings, *whole], pairing={**best.pairing, **expected}, ground=best.ground)
+    # Only now: a shaped piece read from the wrong corner has rows of the wrong width too.
+    if stated.ground is None and (wide := _width(usable, width)):
+        return Comparison([*findings, wide], pairing=expected)
     likeliest = max(fit.alike for fit in fits)
     if likeliest * 2 < seen:
         message = (
@@ -223,7 +226,9 @@ def _shared(fit: _Fit, chart: _Chart, colours: list[str]) -> list[Finding]:
     ]
 
 
-def _usable(rows: list[dict], codes: list[str], height: int, unread: int) -> tuple[list[dict], list[Finding]]:
+def _usable(
+    rows: list[dict], codes: list[str], height: int, unread: int, unread_rows: frozenset[int]
+) -> tuple[list[dict], list[Finding]]:
     """The rows that can be laid on a grid at all, once each, and what is wrong with the rest."""
     findings: list[Finding] = []
     printed = Counter(r["row"] for r in rows)
@@ -232,8 +237,8 @@ def _usable(rows: list[dict], codes: list[str], height: int, unread: int) -> tup
             findings.append(_ask("src.row", f"Row {n} is written {times} times.", row=n))
         elif n > height:
             findings.append(_ask("src.row", f"Row {n} is past the picture's {height} rows.", row=n))
-    missing = [n for n in range(1, height + 1) if n not in printed]
-    if len(missing) > unread:
+    missing = [n for n in range(1, height + 1) if n not in printed and n not in unread_rows]
+    if len(missing) > unread - len(unread_rows):
         findings += [_ask("src.row", f"Row {n} isn't among the written rows.", row=n) for n in missing]
     single = [r for r in rows if printed[r["row"]] == 1 and r["row"] <= height]
     for r in single:

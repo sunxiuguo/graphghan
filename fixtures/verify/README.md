@@ -19,6 +19,7 @@ code, by the time it has a working order. `expected.json` says which codes (docs
 `evidence.json` is about an import and not a document: the picture of a chart as palette indexes (top row
 first), the written rows, and what comparing them says (§Verification, the `src.*` codes). `where` has the
 row, or the corner and the direction the rows fit better; `compared` the rows that were compared;
+`unread` how many rows are there that nobody could read, and `unread_rows` the numbers of those whose number is known;
 `pairing` the key's colour for each of the picture's; `shaped` whether `ground` turned out to be a shaped
 piece's ground. It is kept by hand: `tests/test_evidence.py` and `EvidenceTests` run it.
 

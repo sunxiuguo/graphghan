@@ -493,6 +493,8 @@ def test_no_wrong_value_anywhere_crashes_a_report(verify, path):
             {"grid": True, "check": [], "rows_checked": "9", "rows_total": True, "rows_disagree": 7},
             "no written",
         ),
+        ({"grid": True, "check": "finished", "rows_checked": 1, "rows_total": 9}, "only up to row 1."),
+        ({"grid": True, "check": "finished", "rows_checked": 9999, "rows_total": 10000}, None),
         ("nonsense", "document alone"),
         ({"grid": True, "check": "finished", "rows_checked": 9, "rows_total": 9, "rows_unread": 2}, "2 of 9"),
         ({"grid": True, "check": "stopped", "rows_checked": 0, "rows_total": 9, "rows_unread": 9}, "9 of 9"),
@@ -507,3 +509,10 @@ def test_a_report_says_what_the_import_did_not_compare(record, says):
     doc["ext"] = {"graphghan": {"import": record}} if record is not None else {}
     said = [n.message for n in verify_chart(doc).not_checked if n.code == "src.compare"]
     assert len(said) == (says is not None) and all(says in m for m in said)
+
+
+@pytest.mark.parametrize("chart", [None, [], {}, {"height": "tall"}])
+def test_an_import_record_in_a_broken_chart_is_still_read(chart):
+    record = {"grid": True, "check": "finished", "rows_checked": 3, "rows_total": 9}
+    doc = {"chart": chart, "ext": {"graphghan": {"import": record}}}
+    assert any("only up to row 3." in n.message for n in verify_chart(doc).not_checked)

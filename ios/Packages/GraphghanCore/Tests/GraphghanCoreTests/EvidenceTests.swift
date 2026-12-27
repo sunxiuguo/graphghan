@@ -36,6 +36,7 @@ struct EvidenceTests {
         let rows: [Row]
         let ground: UInt8?
         let unread: Int?
+        let unread_rows: [Int]?
         let findings: [Said]
         let compared: [Int]
         let pairing: [String: Int]
@@ -52,7 +53,8 @@ struct EvidenceTests {
     @Test(arguments: cases) func everySharedCaseComesOutAsWritten(_ c: Case) {
         let rows = c.rows.map { r in RowsChart.Row(row: r.row, runs: r.runs.map { ($0.code, $0.count) }, total: r.total) }
         let found = Evidence.compare(grid: c.picture.flatMap { $0 }, width: c.picture[0].count, height: c.picture.count, rows: rows,
-                                     codes: c.codes, colours: [], row1: c.row1, ground: c.ground, unread: c.unread ?? 0)
+                                     codes: c.codes, colours: [], row1: c.row1, ground: c.ground, unread: c.unread ?? 0,
+                                     unreadRows: Set(c.unread_rows ?? []))
         let said = found.findings.map { Case.Said(code: $0.code, where: .init(row: $0.row, corner: $0.corner, every_row: $0.everyRow)) }
         #expect(said == c.findings)
         #expect(found.compared == c.compared)

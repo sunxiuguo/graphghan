@@ -23,6 +23,14 @@ public struct ImportRecord: Sendable, Equatable {
     public var rowsAnswered: [Int] = []
     /// The rows that differ and that nobody has settled.
     public var openRows: [Int] { rowsDisagree.filter { !rowsAnswered.contains($0) } }
+    /// One record for two pieces that came out as the same chart: every row either check asked about, and
+    /// settled only where neither has it open.
+    public func joined(with other: ImportRecord) -> ImportRecord {
+        var out = self
+        out.rowsDisagree = Set(rowsDisagree + other.rowsDisagree).sorted()
+        out.rowsAnswered = Set(rowsAnswered + other.rowsAnswered).subtracting(openRows + other.openRows).sorted()
+        return out
+    }
     /// Why the rows could not be compared at all, when they could not: a question about the whole chart.
     public var problem: String?
 
