@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 
 from .bundle import BUNDLE_UPDATED, MANIFEST_NAME
@@ -24,6 +26,20 @@ MOST_BYTES = 64 * 1024 * 1024
 
 class CannotCheck(Exception):
     """There is nothing to look at, and why."""
+
+
+def _read(path: Path, name: str) -> bytes:
+    """A plain file's bytes, up to the most a document may have. A pipe would never end."""
+    try:
+        if not path.is_file():
+            raise CannotCheck(f"{name} is not a file")
+        with path.open("rb") as f:
+            data = f.read(MOST_BYTES + 1)
+    except (OSError, ValueError) as e:  # ValueError: a name no file can have
+        raise CannotCheck(f"{name} can't be read: {e}") from None
+    if len(data) > MOST_BYTES:
+        raise CannotCheck(f"{name} is too big to be part of a pattern")
+    return data
 
 
 def _json(data: bytes, name: str):
@@ -59,25 +75,43 @@ def _bundle(path: Path) -> PatternReport:
                 raise CannotCheck(f"{path.name} has no {MANIFEST_NAME}")
             doc = read(MANIFEST_NAME)
             return verify_pattern(doc, {name: read(name) for name in _named(doc) if name in sizes})
-    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError) as e:
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, OSError) as e:
         raise CannotCheck(f"{path.name} can't be opened: {e}") from None
 
 
 def _folder(path: Path) -> PatternReport:
-    doc = _json((path / MANIFEST_NAME).read_bytes(), MANIFEST_NAME)
+    doc = _json(_read(path / MANIFEST_NAME, MANIFEST_NAME), MANIFEST_NAME)
     root = path.resolve()
     documents = {}
     for name in _named(doc):
-        file = (root / name).resolve()
-        if file.is_relative_to(root) and file.is_file():
-            documents[name] = _json(file.read_bytes(), name)
+        try:
+            file = (root / name).resolve()
+            inside = file.is_relative_to(root) and file.is_file()
+        except (OSError, ValueError):  # a name no file can have is a file that isn't there
+            continue
+        if inside:
+            documents[name] = _json(_read(file, name), name)
     return verify_pattern(doc, documents)
+
+
+@contextlib.contextmanager
+def _quiet():
+    """What a design prints, or a program it runs, is not part of the report."""
+    sys.stdout.flush()
+    kept = os.dup(1)
+    try:
+        os.dup2(2, 1)
+        with contextlib.redirect_stdout(sys.stderr):
+            yield
+    finally:
+        os.dup2(kept, 1)
+        os.close(kept)
 
 
 def _design(path: Path) -> PatternReport:
     """The pattern as `render` would publish it, built in memory."""
     try:
-        with contextlib.redirect_stdout(sys.stderr):  # what a design prints is not part of the report
+        with _quiet():
             docs = built_docs(load_pattern(path), load_design(path))
     except (Exception, SystemExit) as e:  # a design is someone's own code: it can raise anything
         raise CannotCheck(f"{path.name} can't be built: {type(e).__name__}: {e}") from e
@@ -97,7 +131,7 @@ def report_for(target: Path) -> Report | PatternReport:
         return _bundle(target)
     if target.name == MANIFEST_NAME:
         return _folder(target.parent)
-    doc = _json(target.read_bytes(), target.name)
+    doc = _json(_read(target, target.name), target.name)
     if isinstance(doc, dict) and "piece" in doc and "chart" not in doc:
         return verify_rows(doc)
     return verify_chart(doc)

@@ -31,13 +31,14 @@ You are good at the picture and bad at counting; the checker is the other way ro
 
 1. `uv run graphghan check <slug> --json` (or the folder, `.graphghan` file or document you wrote).
 2. Exit 0: stop. Exit 2: nothing was checked, so fix what stderr names; that is not one of the three tries.
-3. Exit 1: take only the findings whose `severity` is `refuse` or `ask`. Each is proved, and says where.
+   Nor is a check whose only finding is `form.id` on a document you wrote: its message gives the right id.
+3. Exit 1, with a report: take only the findings whose `severity` is `refuse` or `ask`. Each is proved, and says where.
    Fix the cause, never the number that exposed it: a total that is off means the row or the total is
    wrong, so go back to what the row should be. Check again.
 4. After the third check that is still not clean, stop. Say what is still wrong in plain words, and
    don't publish, export or commit it as finished.
 
-- **Never hand-write what code derives:** ids, `stats`, the foundation, the written rows of a chart. You
+- **Never work out what code derives:** ids, `stats`, the foundation, the written rows of a chart. You
   propose the grid, the pieces and how they join.
 - **`warn` findings go to the person, not back into the loop.** They are likely, not proved, and a loop
   that chases them learns to hide them.

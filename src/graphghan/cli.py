@@ -131,14 +131,19 @@ def cmd_render(args) -> int:
     return 0
 
 
+def _say(text: str) -> None:
+    """Prints any text a file may hold, half a surrogate pair too, which `\\ud800` spells in JSON."""
+    print(text.encode("utf-8", "backslashreplace").decode("utf-8"))
+
+
 def _print_report(report) -> None:
     """What the report found, then what nobody looked at, each once."""
     for f in report.every_finding():
         kind = {"refuse": "FAIL", "ask": "FAIL", "warn": "look"}.get(f.severity, "note")
-        print(f"{kind} {f.code}: {f.message}")
+        _say(f"{kind} {f.code}: {f.message}")
     inside = [r for _, r in report.documents] if isinstance(report, PatternReport) else []
     for n in dict.fromkeys(n for r in (report, *inside) for n in r.not_checked):
-        print(f"not checked, {n.code}: {n.message}")
+        _say(f"not checked, {n.code}: {n.message}")
 
 
 def cmd_check(args) -> int:
@@ -152,7 +157,7 @@ def cmd_check(args) -> int:
         print(e, file=sys.stderr)
         return 2
     if args.json:
-        print(json.dumps({"clean": report.clean, **report.to_dict()}, indent=2, ensure_ascii=False))
+        _say(json.dumps({"clean": report.clean, **report.to_dict()}, indent=2, ensure_ascii=False))
         return 0 if report.clean else 1
     _print_report(report)
     if d is None:  # a file or a folder of documents has no design and no tests of its own

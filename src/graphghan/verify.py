@@ -316,13 +316,22 @@ def _bodies(manifest: dict, documents: Mapping[str, object], reports) -> dict[st
 
 
 def _shared_key(reports: list[tuple[str, Report]], documents) -> list[tuple[str, Report]]:
-    """The pieces of a pattern often share one key, so a colour is unused only when no chart uses it."""
+    """The pieces of a pattern often share one key, so a colour is unused only when no piece uses it."""
     used = set()
     for path, report in reports:
         if report.kind == "chart" and not report.refused:
             doc = documents[path]
             mine = {code for text in doc["rows"] for code, _ in parse_runs(text)}
             used |= {(p["code"], p["hex"].lower()) for p in doc["palette"] if p["code"] in mine}
+        elif report.kind == "rows" and not report.refused:
+            doc = documents[path]
+            words = " ".join(e["text"].lower() for e in doc["rows"])
+            mine = {e.get("code") for e in doc["rows"]}
+            used |= {
+                (p["code"], p["hex"].lower())
+                for p in doc.get("palette") or []
+                if p["code"] in mine or p["name"].lower() in words
+            }
 
     def kept(path: str, f: Finding) -> bool:
         if f.code != "odd.colour-unused":

@@ -22,7 +22,7 @@
 2. **A bracket with no number of times is not read:** it can mean all of it in one stitch.
 3. **The row below has its stated `count`, or else what its words make.** A chain or a slip stitch in the middle of a row makes something the next row may or may not work into, so such a row makes nobody knows how many.
 4. **A turning chain of two or more may stand for a stitch** (claim 2: 16 patterns say yes, 10 no), so either count will do.
-5. **An entry for several rows is held to its own `count`** from its second row on. Without one it is short for "and so on", and a row that grows says nothing about the next.
+5. **An entry for several rows is held to its own `count`** from its second row on, unless the rows grow.
 6. **`self.makes` comes with it:** the words of a row make another number than its `count`. The reading is the same, and a wrong count is the slip a model makes most.
 
 ## Review Focus
@@ -46,3 +46,17 @@
 **Files:** Modify `src/graphghan/arithmetic.py`, `src/graphghan/verify.py`, `docs/chart-format.md`, `.claude/skills/graphghan/SKILL.md`; Test `tests/test_arithmetic.py`, `tests/test_verify.py`.
 
 **Interfaces:** `rows_warnings(doc: dict) -> tuple[list[Finding], int]`: the findings, and how many entries nobody could read.
+
+---
+
+## What the build changed
+
+A reviewer ran about fifty real ways of writing rows through the first version, and it warned about a dozen sound ones. Each ruling leans to silence, and costs a slip that goes unsaid.
+
+- **A slip stitch is read only at the end of a line,** where it closes a round or is the last stitch, so either number will do. Anywhere else it may be a picot.
+- **Two stitch words that run on are not read:** `sc dec` is one decrease. Nor is a line with no number in it, or one whose `count` is a multiple of what its words make: `sc 2, inc (24)` goes on along the row.
+- **Chains from the hook count only in the row worked into the foundation,** and a foundation listed as a row of its own has no stitches to use.
+- **More than four chains at an edge are new stitches,** so nothing is compared across them.
+- **A `count` on a row with chains in the middle is not what the next row works into.**
+- **One text for several rows that grow is not held to a `count`,** which may be the last row's.
+- **Known to warn wrongly:** `sk 2, 5 dc, sk 2, sc` where the five are a shell in one stitch and the line doesn't say so, and a short row that doesn't say it leaves stitches unworked.

@@ -596,8 +596,8 @@ first problem that refuses, and the error's `code` gives its code; `Agreement` r
 | `self.makes` | warn, likely (Python) | the stitches a written-rows entry's words make are not its `count` |
 | `odd.palette` | warn | two codes differ only by case |
 | `odd.colour-twice` | warn (Python) | two colours have the same hex; a no-stitch colour is not one of them |
-| `odd.colour-unused` | warn (Python) | no stitch uses a colour, in this chart or another of the pattern's with the same key |
-| `odd.row-apart` | warn (Python) | a grid row shares no column with the row below it |
+| `odd.colour-unused` | warn (Python) | no stitch uses a colour, in this chart or another piece of the pattern with the same key |
+| `odd.row-apart` | warn (Python) | a grid row shares no column with the row below it, on a chart worked in rows |
 | `odd.technique` | warn (Python) | the technique's type is a known one in other letters: `Rows` |
 | `join.place` | refuse | a join breaks a rule of §Joins, or names a piece, copy, row or stitch the pattern does not have |
 | `join.count` | ask | `match` is `stitch`, the join is not `adjusted`, and the two sides have different counts |
@@ -675,8 +675,10 @@ How the `self.*` checks read a line of row text, so that both readers read it al
   many: `(sc, inc) x (3)` has no total.
 - For `self.uses` and `self.makes` a line is read only when every word of it is `sc`, `hdc`, `dc`, `tr`,
   `inc`, `dec`, `ch`, `sk`, `sl st`, a number, `turn`, a colour of the key in brackets, or a group in
-  brackets or stars with how many times. Any other line is counted under `self.uses` in `not_checked`. A
-  turning chain of two or more may stand for a stitch, so either number will do.
+  brackets or stars with how many times, and when it reads only one way. `sc dec` may be one decrease,
+  `sc 2, inc (24)` may go on along the row, and a slip stitch anywhere but at the end may be a picot. Any
+  other line, and one with nothing to compare it with, is counted under `self.uses` in `not_checked`. A
+  turning chain of two or more, or a closing slip stitch, may stand for a stitch: either number will do.
 - A size or a mean is compared to within 0.15, because readers round a half differently. Yarn
   estimates are not compared: no grid gives one.
 

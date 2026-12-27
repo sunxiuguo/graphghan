@@ -408,7 +408,9 @@ def _likely(doc: dict) -> list[Finding]:
     for p in colours:
         if p["code"] not in used:
             warn("odd.colour-unused", f"no stitch uses {p['name']} ({p['code']})", codes=[p["code"]])
-    for y in range(1, len(spans)):
+    # Worked on the diagonal, or round and round, a grid row does not hang from the one below it.
+    in_rows = doc["technique"].get("type") in ("rows", "tunisian")
+    for y in range(1, len(spans) if in_rows else 0):
         (lo, hi), (below_lo, below_hi) = spans[y - 1], spans[y]
         if hi <= below_lo or below_hi <= lo:
             message = f"grid rows {y - 1} and {y} share no column, so one hangs from nothing"

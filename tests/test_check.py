@@ -1,13 +1,16 @@
 """`graphghan check --json` (#266, spec 2026-12-26 §9.1)."""
 
 import json
+import os
 import shutil
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from graphghan.check import CannotCheck, report_for
+from graphghan.check import MOST_BYTES, CannotCheck, report_for
 from graphghan.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +91,63 @@ def test_a_warning_is_no_failure(capsys, tmp_path):
     assert [f["severity"] for f in report["findings"]] == ["warn"]
 
 
+def test_a_refused_document_is_not_clean(capsys):
+    code, report, _ = check(capsys, ROOT / "fixtures" / "verify" / "gauge-zero-stitches.chart.json")
+    assert (code, report["clean"], report["findings"][0]["severity"]) == (1, False, "refuse")
+
+
+def test_a_pattern_with_a_wrong_chart_fails_the_plain_check_too(capsys, monkeypatch):
+    from graphghan import cli
+    from graphghan.verify import verify_chart
+
+    bad = verify_chart(json.loads((ROOT / "fixtures" / "verify" / "written-total.chart.json").read_text()))
+    monkeypatch.setattr(cli, "report_for", lambda target: bad)
+    assert main(["check", "craigh-na-dun"]) == 1
+    assert "FAIL self.count" in capsys.readouterr().out
+
+
+def test_a_warning_reads_as_one_and_each_line_is_said_once(capsys, tmp_path, pieces):
+    from test_odd import BASE, chart
+
+    doc = chart(palette=[*BASE, {"code": "Z", "name": "Rust", "hex": "#a0522d"}])
+    (tmp_path / "c.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert main(["check", str(tmp_path / "c.json")]) == 0
+    assert "look odd.colour-unused" in capsys.readouterr().out
+    assert main(["check", str(pieces)]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == len(set(lines))
+
+
+@pytest.mark.parametrize("name", ["a\u0000b.json", "a\ud800b.json", "x" * 5000])
+def test_a_name_no_file_can_have_is_a_file_that_is_not_there(capsys, pieces, name):
+    spoil(pieces, "pattern.json", lambda d: d["pieces"][1].update(rows=name))
+    code, report, _ = check(capsys, pieces)
+    assert code == 1 and "form.file" in {f["code"] for f in report["findings"]}
+    assert main(["check", str(pieces)]) == 1
+
+
+def test_half_a_letter_is_printed_as_json_spells_it(capsys, pieces):
+    def change(doc):
+        doc["rows"][0] |= {"label": "R \ud800", "text": ""}
+
+    path = pieces / "pieces" / "strip.rows.json"
+    spoil(pieces, "pieces/strip.rows.json", change)
+    code, report, _ = check(capsys, path)
+    assert code == 1 and report["subject"]["kind"] == "rows"
+
+
+def test_a_design_that_runs_a_program_leaves_the_report_alone(tmp_path):
+    folder = shutil.copytree(ROOT / "patterns" / "craigh-na-dun", tmp_path / "p")
+    design = folder / "design.py"
+    design.write_text(design.read_text() + "\nimport os\nos.system('echo from a program')\nprint('hello')\n")
+    done = subprocess.run(
+        [sys.executable, "-m", "graphghan.cli", "check", str(folder), "--json"],
+        capture_output=True,
+        text=True,
+    )
+    assert json.loads(done.stdout)["clean"] and "from a program" in done.stderr and "hello" in done.stderr
+
+
 def test_a_file_the_manifest_names_outside_the_folder_is_not_read(pieces, tmp_path):
     (tmp_path / "outside.json").write_text("{}", encoding="utf-8")
     spoil(pieces, "pattern.json", lambda d: d["pieces"][1].update(rows="../outside.json"))
@@ -104,13 +164,56 @@ def broken(tmp_path, name):
         zipfile.ZipFile(path, "w").close()
     elif name == "folder":
         path.mkdir()
+    elif name == "manifest-a-folder":
+        (path / "pattern.json").mkdir(parents=True)
+    elif name == "a-pipe":
+        os.mkfifo(path)
+    elif name == "exits":
+        path.mkdir()
+        shutil.copy(ROOT / "patterns" / "craigh-na-dun" / "pattern.toml", path)
+        (path / "design.py").write_text("raise SystemExit(0)\n")
+    elif name == "deep.json":
+        path.write_text("[" * 500_000)
+    elif name in ("damaged.graphghan", "locked.graphghan"):
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("pattern.json", json.dumps({"id": "x" * 500, "n": list(range(500))}))
+        data = bytearray(path.read_bytes())
+        if name == "damaged.graphghan":
+            data[60:200] = b"\xff" * 140
+        else:  # the bit that says a password is needed, in both headers
+            data[6] |= 1
+            data[data.index(b"PK\x01\x02") + 8] |= 1
+        path.write_bytes(data)
+    elif name in ("big.json", "big.graphghan"):
+        if name == "big.json":
+            with path.open("wb") as f:
+                f.truncate(MOST_BYTES + 1)
+        else:
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("pattern.json", b"0" * (MOST_BYTES + 1))
     elif name != "missing.json":
         path.write_text("not one")
     return path
 
 
 @pytest.mark.parametrize(
-    "name", ["missing.json", "words.json", "no-zip.graphghan", "empty.graphghan", "folder", "design"]
+    "name",
+    [
+        "missing.json",
+        "words.json",
+        "deep.json",
+        "big.json",
+        "no-zip.graphghan",
+        "empty.graphghan",
+        "damaged.graphghan",
+        "locked.graphghan",
+        "big.graphghan",
+        "folder",
+        "manifest-a-folder",
+        "a-pipe",
+        "design",
+        "exits",
+    ],
 )
 def test_nothing_to_check_is_said_and_no_half_report_printed(capsys, tmp_path, name):
     code, report, err = check(capsys, broken(tmp_path, name))
