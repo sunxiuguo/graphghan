@@ -41,6 +41,8 @@ You are good at the picture and bad at counting; the checker is the other way ro
   propose the grid, the pieces and how they join.
 - **`warn` findings go to the person, not back into the loop.** They are likely, not proved, and a loop
   that chases them learns to hide them.
+- **Write a piece's rows so they can be read:** `sc 6`, `(sc 2, inc) x 6 [24]`, `ch 1, turn`, and give each
+  its `count`. A line in other words is fine for a maker, but nobody works out its stitches.
 - **Read out `not_checked` when it matters to the person,** such as seams nobody recorded.
 - **A clean report means the pattern can be worked, not that it is the one they asked for.** Look at the
   preview yourself, and show it to them.

@@ -143,7 +143,7 @@ def test_only_a_proved_finding_may_refuse():
 
 
 def test_every_code_a_check_uses_is_listed():
-    modules = ("chartdoc.py", "agreement.py", "rowsdoc.py", "manifestdoc.py", "joins.py")
+    modules = ("chartdoc.py", "agreement.py", "arithmetic.py", "rowsdoc.py", "manifestdoc.py", "joins.py")
     source = "\n".join((ROOT / "src" / "graphghan" / m).read_text(encoding="utf-8") for m in modules)
     prefixes = ("form.", "work.", "odd.", "self.", "join.")
     used = {w for w in source.replace('"', "\n").split("\n") if w.startswith(prefixes) and " " not in w}

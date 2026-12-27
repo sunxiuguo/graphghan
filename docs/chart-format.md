@@ -592,6 +592,8 @@ first problem that refuses, and the error's `code` gives its code; `Agreement` r
 | `self.row-number` | ask | the words for a row are labelled with another row's number |
 | `self.count` | ask | the total a row's words end with is not its pass's, or its entry's `count` |
 | `self.stats` | ask | `stats`, or a manifest's chart entry, is not what the grid gives |
+| `self.uses` | warn, likely (Python) | a written-rows entry uses more or fewer stitches than the row below has |
+| `self.makes` | warn, likely (Python) | the stitches a written-rows entry's words make are not its `count` |
 | `odd.palette` | warn | two codes differ only by case |
 | `odd.colour-twice` | warn (Python) | two colours have the same hex; a no-stitch colour is not one of them |
 | `odd.colour-unused` | warn (Python) | no stitch uses a colour, in this chart or another of the pattern's with the same key |
@@ -671,6 +673,10 @@ How the `self.*` checks read a line of row text, so that both readers read it al
   word is compared only where a cell is a stitch. When `gauge.boundary.counts_as_stitch` is true a
   total one more or one less than the pass is no mistake. Brackets after an `x` say how often, not how
   many: `(sc, inc) x (3)` has no total.
+- For `self.uses` and `self.makes` a line is read only when every word of it is `sc`, `hdc`, `dc`, `tr`,
+  `inc`, `dec`, `ch`, `sk`, `sl st`, a number, `turn`, a colour of the key in brackets, or a group in
+  brackets or stars with how many times. Any other line is counted under `self.uses` in `not_checked`. A
+  turning chain of two or more may stand for a stitch, so either number will do.
 - A size or a mean is compared to within 0.15, because readers round a half differently. Yarn
   estimates are not compared: no grid gives one.
 

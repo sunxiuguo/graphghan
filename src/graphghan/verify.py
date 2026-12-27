@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 from . import joins, manifestdoc
 from .agreement import chart_asks, manifest_asks, rows_asks, unread_totals
+from .arithmetic import rows_warnings
 from .chartdoc import chart_findings, parse_runs, passes_are_placed
 from .findings import Finding
 from .manifestdoc import manifest_findings
@@ -66,8 +67,10 @@ ROWS_CODES = (
     "form.schema",
     "form.unreadable",
     "self.count",
+    "self.makes",
     "self.row-number",
     "self.text",
+    "self.uses",
 )
 PATTERN_CODES = (
     "form.file",
@@ -277,15 +280,21 @@ def verify_chart(doc: dict) -> Report:
 
 def verify_rows(doc: dict) -> Report:
     findings = tuple(rows_findings(doc))
-    refused = _refuses(findings)
+    refused, unread = _refuses(findings), 0
     if not refused:
-        findings += tuple(rows_asks(doc))
+        warnings, unread = rows_warnings(doc)
+        findings += (*rows_asks(doc), *warnings)
     if not isinstance(doc, dict):
         doc = {}
     entries = doc.get("rows") if isinstance(doc.get("rows"), list) else []
     not_checked = [NotChecked("src.compare", SOURCE_NOT_COMPARED)]
     if entries:
         not_checked += _unread([e.get("text", "") if isinstance(e, dict) else "" for e in entries], refused)
+        if not refused:
+            not_checked = [n for n in not_checked if n.code != "self.written"]
+        if unread:
+            message = f"The stitches of {unread} of {len(entries)} written rows weren't worked out."
+            not_checked.append(NotChecked("self.uses", message))
     return Report("rows", _string(doc.get("id")), findings, ROWS_CODES, tuple(not_checked))
 
 
