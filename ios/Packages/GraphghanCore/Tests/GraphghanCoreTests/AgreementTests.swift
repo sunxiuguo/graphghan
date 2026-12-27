@@ -49,6 +49,12 @@ import Testing
         #expect(try Self.asked([(1, 1, "Row 3"), (2, 2, "Row 2"), (3, 3, "Row 1")]).count == 2)
     }
 
+    /// `tests/test_agreement.py` has the same document: one offset at a time it is ten billion
+    /// comparisons.
+    @Test(.timeLimit(.minutes(1))) func numberingIsLookedForOnceNotOnceARow() throws {
+        #expect(try Self.asked((1 ... 100_000).map { ($0, $0, "Row 1") }).count == 99_999)
+    }
+
     @Test func goodChartsAgreeWithThemselves() throws {
         for name in Fixtures.chartNames {
             let chart = try Chart.load(Fixtures.data("\(name).chart.json"))

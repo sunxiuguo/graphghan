@@ -125,6 +125,11 @@ BROKEN = {
         setter("foundation", {"chain": 15, "first_stitch_in": 2**63 - 1}),
         "work.foundation",
     ),
+    # What row 1 needs is more than a 64-bit number holds.
+    "foundation-past-the-largest-number": (
+        setter("foundation", {"chain": 2**63 - 1, "first_stitch_in": 2**63 - 1}),
+        "work.foundation",
+    ),
     "pattern-without-a-version": (lambda doc: doc["pattern"].pop("version"), "form.unreadable"),
     "passes-one-missing": (passes(lambda listed: listed[:-1]), "work.cover"),
     "passes-empty": (passes(lambda listed: []), "work.cover"),
@@ -161,6 +166,10 @@ def tile_foundation(doc):
 # name -> (the change, the codes of what the report says about it; none of them refuses)
 OPENS = {
     "foundation-on-a-tile-chart": (tile_foundation, []),
+    "rows-with-leading-zeros": (
+        lambda doc: doc.update(rows=["0" * 12 + r for r in doc["rows"]]),
+        [],
+    ),
     "passes-without-x0": (without("x0"), []),
     "passes-without-grid-row": (without("grid_row", of=lambda p: [p]), []),
     "passes-without-direction": (
@@ -211,6 +220,24 @@ SHAPED_OPENS = {
     "stats-stitches": (setter("stats", "stitches", 1), ["self.stats"]),
     "stats-counts": (setter("stats", "counts", {"A": 20, "B": 4}), ["self.stats"]),
     "stats-size": (setter("stats", "size_in", [54, 46]), ["self.stats"]),
+    "stats-size-of-three": (lambda doc: doc["stats"]["size_in"].append("wide"), ["self.stats"]),
+    # `false` is no count, though Python takes it for 0.
+    "stats-colour-changes-false": (
+        lambda doc: (
+            setter("stats", "color_changes_per_row", "per_row", [0, 2, 2, 0, 0])(doc),
+            setter("stats", "color_changes_per_row", "per_row", 0, False)(doc),
+        ),
+        ["self.stats"],
+    ),
+    # The gauge gives no size a number can hold, so the stated one is compared with nothing.
+    "stats-size-without-a-gauge-that-gives-one": (
+        lambda doc: (
+            setter("gauge", "stitches", 1e-300)(doc),
+            setter("gauge", "rows", 1e-300)(doc),
+            setter("gauge", "over", "value", 1e300)(doc),
+        ),
+        [],
+    ),
     "stats-colour-changes": (setter("stats", "color_changes_per_row", "max", 9), ["self.stats"]),
 }
 
@@ -237,6 +264,11 @@ ROWS = {
     "rows-too-many": (
         lambda doc: (texts("6 sc", "6 sc", "6 sc")(doc), setter("rows", 2, "to", 2**63 - 1)(doc)),
         ["form.entries"],
+    ),
+    # 1.0 is 1 to JSON, and to the id.
+    "rows-whole-number-float": (
+        lambda doc: (setter("rows", 0, "from", 1.0)(doc), setter("rows", 0, "count", 6.0)(doc)),
+        [],
     ),
     "rows-from-row-58": (texts("R 58: 6 sc", "R 59 - R 61: 6 sc", "R 62: 6 sc"), []),
     "rows-schema": (setter("schema", 99), ["form.schema"]),

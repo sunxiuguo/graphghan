@@ -246,8 +246,10 @@ final class AppModel {
 
     /// Where a pattern contradicts itself (#265), as sentences for its screen. It reads the charts and
     /// written rows already on the phone and downloads nothing: a pattern from a file has all of them.
-    func worthChecking(_ manifest: PatternManifest) async -> [String] {
+    /// `shown` is the chart its screen has loaded, which the library may not hold yet.
+    func worthChecking(_ manifest: PatternManifest, shown: Chart? = nil) async -> [String] {
         var found: [String: Chart] = [:]
+        if let shown { found[shown.document.chart.id] = shown }
         for id in manifest.charts.map(\.id) where await charts.hasChart(id: id) {
             found[id] = try? await charts.chart(id: id)
         }

@@ -84,11 +84,24 @@ public enum Agreement {
             sections[sections.count - 1].append(row)
         }
         return sections.flatMap { section -> [Int] in
-            let votes = Set(section.map(\.low) + [0]).map { offset in (offset: offset, count: section.filter { $0.allows(offset) }.count) }
-            let most = votes.map(\.count).max() ?? 0
-            let best = votes.filter { $0.count == most }
+            let tally = votes(section)
+            let most = tally.map(\.count).max() ?? 0
+            let best = tally.filter { $0.count == most }
             let usual = best.count == 1 ? best[0].offset : 0
             return section.filter { !$0.allows(usual) }.map(\.index)
+        }
+    }
+
+    /// How many rows allow each offset: those that begin at or before it, less those that end before
+    /// it. Counted in one walk over sorted lists, because a file may hold 100,000 rows.
+    private static func votes(_ section: [Numbered]) -> [(offset: Int, count: Int)] {
+        let placed = section.filter { $0.low <= $0.high }
+        let lows = placed.map(\.low).sorted(), highs = placed.map(\.high).sorted()
+        var begun = 0, ended = 0
+        return Set(section.map(\.low) + [0]).sorted().map { offset in
+            while begun < lows.count, lows[begun] <= offset { begun += 1 }
+            while ended < highs.count, highs[ended] < offset { ended += 1 }
+            return (offset: offset, count: begun - ended)
         }
     }
 
@@ -226,7 +239,9 @@ public enum Agreement {
         }
         if let stated = stats["size_in"], let finished = chart.finishedSize {
             let perInch = finished.unit == "cm" ? 2.54 : 1
-            let pair = stated.arrayValue?.compactMap(number) ?? []
+            // Two numbers and nothing else: "54, 46, wide" is no size.
+            let listed = stated.arrayValue ?? []
+            let pair = listed.count == 2 ? listed.compactMap(number) : []
             let matches = pair.count == 2 && abs(pair[0] - finished.width / perInch) <= rounding && abs(pair[1] - finished.height / perInch) <= rounding
             if !matches {
                 let said = pair.count == 2 ? "says \(size(pair[0], pair[1], "in"))" : "gives no finished size"
@@ -302,10 +317,11 @@ public enum Agreement {
     public static func sentences(manifest: PatternManifest, charts: [String: Chart], rows: [String: RowsDocument]) -> [String] {
         let pieces = manifest.pieces ?? []
         var out: [String] = []
+        var said: Set<String> = []  // cells and stitches say one thing twice
         func add(_ findings: [Finding], from name: String?) {
             for finding in findings {
                 let sentence = name.map { "\($0): \(finding.message)" } ?? finding.message
-                if !out.contains(sentence) { out.append(sentence) }  // cells and stitches say one thing twice
+                if said.insert(sentence).inserted { out.append(sentence) }
             }
         }
         for entry in manifest.charts {
