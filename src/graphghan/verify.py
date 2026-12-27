@@ -159,9 +159,53 @@ class PatternReport:
 SOURCE_NOT_COMPARED = "This looked at the document alone, not at the pattern it came from."
 
 
+def _not_compared(doc: dict) -> list[NotChecked]:
+    """What `ext.graphghan.import` says about the source: which readings were compared, and which rows
+    are still an open question. Nothing here when two readings agreed or a person settled them."""
+    ours = doc.get("ext")
+    for key in ("graphghan", "import"):
+        ours = ours.get(key) if isinstance(ours, dict) else None
+    if not isinstance(ours, dict):
+        return [NotChecked("src.compare", SOURCE_NOT_COMPARED)]
+
+    def whole(key):
+        v = ours.get(key)
+        return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+    # A row written twice counts twice in the total, so the chart's last row is the end of the comparison.
+    chart = doc.get("chart")
+    height = chart.get("height") if isinstance(chart, dict) else None
+    height = height if isinstance(height, int) else whole("rows_total")
+
+    def numbers(key):
+        v = ours.get(key)
+        return [n for n in v if isinstance(n, int)] if isinstance(v, list) else []
+
+    total, reached, unread = whole("rows_total"), whole("rows_checked"), whole("rows_unread")
+    problem = ours.get("problem")
+    if not ours.get("grid"):
+        return [NotChecked("src.compare", "The chart was made from the written rows alone.")]
+    if not total:
+        return [NotChecked("src.compare", "The chart had no written rows to be compared with.")]
+    why = []
+    if problem or ours.get("check") not in ("finished", "stopped") or not reached:
+        because = f": {problem}" if isinstance(problem, str) and problem else "."
+        why.append(f"The picture and the written rows weren't matched when this was imported{because}")
+    elif ours.get("check") == "stopped" or reached < min(total, height):
+        why.append(f"The picture was compared with the written rows only up to row {reached}.")
+    if unread:
+        why.append(f"{unread} of {total} written rows couldn't be read.")
+    if open_rows := sorted(set(numbers("rows_disagree")) - set(numbers("rows_answered"))):
+        names = ", ".join(map(str, open_rows))
+        why.append(
+            f"The picture and the written rows disagree, and nobody has said which is right: row {names}."
+        )
+    return [NotChecked("src.compare", " ".join(why))] if why else []
+
+
 def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
     out = [
-        NotChecked("src.compare", SOURCE_NOT_COMPARED),
+        *_not_compared(doc),
         NotChecked("out.gauge", "A file can't show the maker's own gauge, the drape or the yarn needed."),
         NotChecked("odd.shape", "Nothing looked for likely mistakes in the shape, the gauge or the chains."),
     ]

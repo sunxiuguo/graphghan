@@ -86,13 +86,12 @@ both byte-reproducible and drift-tested.
 `graphghan import` goes the other way: it finds the grid on a chart page or a picture of a chart,
 samples the cells, clusters the colours, and writes a pattern folder that renders and checks; every
 fixture PDF round-trips with zero drift, both through the grid and through the written rows. The
-prose half (the colour key, gauge, sizes, and the written rows, which are the primary source when a
-pattern has them) is read by the Claude skill into a `prose.json` (`schema/import-prose.schema.json`)
+prose half (the colour key, gauge, sizes, and the written rows, which are checked against the picture) is read by the Claude skill into a `prose.json` (`schema/import-prose.schema.json`)
 that the second run of `import` consumes; see `.claude/skills/graphghan/references/import.md`. On
 macOS 27 with Apple Intelligence on, `uv sync --extra apple` and `--reader apple` let the on-device
 Foundation Models read the prose in one run instead (a spike: 150 of Craigh na Dun's 184 rows exact from Python, 177 from the Swift
-tool in `ios/Packages/ProseReader` that rewrites what the model cannot keep; the import's row-total
-check catches what it gets wrong). A pattern folder made from someone
+tool in `ios/Packages/ProseReader` that rewrites what the model cannot keep; the import asks about
+each row that differs from the picture). A pattern folder made from someone
 else's PDF is local by design and never committed.
 
 ## iOS app

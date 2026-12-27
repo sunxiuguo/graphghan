@@ -49,7 +49,8 @@ def refusals(doc):
 def test_fixtures_are_fresh(tmp_path):
     runpy.run_path(str(FIX / "generate.py"), run_name="verify_generate")["main"](tmp_path)
     generated = {p.name: p.read_bytes() for p in tmp_path.glob("*.json")}
-    assert generated == {p.name: p.read_bytes() for p in FIX.glob("*.json")}
+    by_hand = {"evidence.json"}
+    assert generated == {p.name: p.read_bytes() for p in FIX.glob("*.json") if p.name not in by_hand}
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED["charts"]))
@@ -459,3 +460,59 @@ def test_no_wrong_value_anywhere_crashes_a_report(verify, path):
                 holder = holder[key]
             holder[at[-1]] = value
             json.dumps(verify(doc, *more).to_dict())
+
+
+@pytest.mark.parametrize(
+    "record,says",
+    [
+        (None, "document alone"),
+        ({"grid": True, "check": "none", "rows_total": 0}, "no written rows"),
+        ({"grid": False, "check": "none", "rows_total": 9}, "written rows alone"),
+        (
+            {"grid": True, "check": "finished", "rows_checked": 0, "rows_total": 9, "problem": "x"},
+            "imported: x",
+        ),
+        ({"grid": True, "check": "stopped", "rows_checked": 4, "rows_total": 9}, "only up to row 4."),
+        (
+            {"grid": True, "check": "finished", "rows_checked": 9, "rows_total": 9, "rows_disagree": [3]},
+            "row 3.",
+        ),
+        (
+            {
+                "grid": True,
+                "check": "finished",
+                "rows_checked": 9,
+                "rows_total": 9,
+                "rows_disagree": [3],
+                "rows_answered": [3],
+            },
+            None,
+        ),
+        ({"grid": True, "check": "finished", "rows_checked": 9, "rows_total": 9, "rows_disagree": []}, None),
+        (
+            {"grid": True, "check": [], "rows_checked": "9", "rows_total": True, "rows_disagree": 7},
+            "no written",
+        ),
+        ({"grid": True, "check": "finished", "rows_checked": 1, "rows_total": 9}, "only up to row 1."),
+        ({"grid": True, "check": "finished", "rows_checked": 9999, "rows_total": 10000}, None),
+        ("nonsense", "document alone"),
+        ({"grid": True, "check": "finished", "rows_checked": 9, "rows_total": 9, "rows_unread": 2}, "2 of 9"),
+        ({"grid": True, "check": "stopped", "rows_checked": 0, "rows_total": 9, "rows_unread": 9}, "9 of 9"),
+        (
+            {"grid": True, "check": "stopped", "rows_checked": 3, "rows_total": 8, "rows_disagree": [2]},
+            "up to row 3. The picture and the written rows disagree, and nobody has said which is right: row 2.",
+        ),
+    ],
+)
+def test_a_report_says_what_the_import_did_not_compare(record, says):
+    doc = json.loads((ROOT / "fixtures/chart-format/two-letter-codes.chart.json").read_text())
+    doc["ext"] = {"graphghan": {"import": record}} if record is not None else {}
+    said = [n.message for n in verify_chart(doc).not_checked if n.code == "src.compare"]
+    assert len(said) == (says is not None) and all(says in m for m in said)
+
+
+@pytest.mark.parametrize("chart", [None, [], {}, {"height": "tall"}])
+def test_an_import_record_in_a_broken_chart_is_still_read(chart):
+    record = {"grid": True, "check": "finished", "rows_checked": 3, "rows_total": 9}
+    doc = {"chart": chart, "ext": {"graphghan": {"import": record}}}
+    assert any("only up to row 3." in n.message for n in verify_chart(doc).not_checked)

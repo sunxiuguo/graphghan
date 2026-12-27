@@ -499,8 +499,8 @@ the Patterns tab as a local pattern. See
   or snapped to a `--palette`. A graphghan-made PDF is stitched back from its page headers and key,
   and reads its own written rows. For any other pattern the prose (key, gauge, sizes, written rows)
   arrives as a `prose.json` in the `graphghan-import/1` shape (`schema/import-prose.schema.json`),
-  written by the graphghan skill; written rows are the chart when present and the picture is the
-  cross-check, and a row that does not sum to the width is reported by number, never fixed.
+  written by the graphghan skill. Where the picture and the written rows differ the picture stands and
+  the report asks; `--rows written` or `--rows grid` answers for every row at once.
 
 ## Verification
 
@@ -556,8 +556,48 @@ first problem that refuses, and the error's `code` gives its code; `Agreement` r
 | `self.stats` | ask | `stats`, or a manifest's chart entry, is not what the grid gives |
 | `odd.palette` | warn | two codes differ only by case |
 
-A report's `not_checked` also uses codes that no check gives yet: `src.compare`, `out.gauge`,
-`odd.shape`, `self.written` and `join.seams`.
+An import gives these, because it has the source to look at:
+
+| Code | Answer | Fires when |
+|---|---|---|
+| `src.row` | ask | a written row is not the row the picture shows, is missing, is printed twice, or names a colour outside the key |
+| `src.total` | ask | a row's printed total is not the sum of its runs |
+| `src.corner` | ask | more rows match the picture when row 1 starts in another corner; the question names it |
+| `src.direction` | ask | the rows match the picture when every row is read the same way, without turning |
+| `src.dimensions` | ask | the rows and the picture have different heights, or most rows are longer or shorter by the same amount |
+| `src.unrelated` | ask | from no corner are half the rows like the picture |
+| `src.colours` | ask | the picture has two colours where the rows give one code, or the rows name a colour otherwise than the key does |
+| `src.edge` | warn, likely | the chart runs to one edge of the picture, so part of it may be cut off |
+| `src.small-colour` | warn, likely | a colour that is not in the key or the written rows covers 6 cells or fewer, on a chart of 400 or more |
+| `self.size` | warn, likely | the printed size is out by more than a tenth and more than an inch against the cells and the gauge |
+
+A fault that explains the rows all at once is asked about once, and then no row is asked about on its
+own. A corner, a direction or a colour name is blamed only when it explains more than half of the rows
+that the stated reading leaves unexplained.
+
+A report's `not_checked` also uses codes that no check gives: `src.compare`, `out.gauge`, `odd.shape`,
+`self.written` and `join.seams`.
+
+### What an import records
+
+An importer writes `ext.graphghan.import`. Readers ignore it when validating, and the chart's id does
+not cover it.
+
+| Key | Meaning |
+|---|---|
+| `source` | the file's kind: `pdf`, `png`, `oxs` |
+| `grid` | whether there was a grid to read, and not only written rows |
+| `check` | `finished`, `stopped` part way, `unavailable`, or `none` when there was only one reading |
+| `rows_checked`, `rows_total` | how far from row 1 the comparison got without a gap, and how many written rows there are, unread ones too |
+| `rows_disagree` | the numbers of the rows that were asked about |
+| `rows_answered` | those a person has settled |
+| `rows_unread` | rows the reader could not read, left out of the comparison |
+| `gauge_printed` | whether the source states a gauge |
+| `readings` | what was read, of `picture`, `rows`, `totals` and `size` |
+| `problem` | the question about the whole chart, when there is one; no row counts as compared then |
+
+A report leaves `src.compare` out of `not_checked` only when the record says that every row was compared
+and none is still in question.
 
 How the `self.*` checks read a line of row text, so that both readers read it alike:
 

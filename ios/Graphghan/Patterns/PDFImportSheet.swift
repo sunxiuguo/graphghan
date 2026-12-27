@@ -33,6 +33,25 @@ final class PDFImportState {
     /// A pieced PDF's checks, one per chart piece with written rows (pieces spec §7.2), keyed by
     /// chart index (`FoundParts.charts`, as `PieceKind.chart` counts). `check` stays `.none` then.
     var pieceChecks: [Int: CheckStage] = [:]
+    /// What each finished check found to ask (#264), and the maker's answers so far by row number, both
+    /// by chart index; the one chart of a plain import is 0.
+    var questions: [Int: ChartQuestions] = [:]
+    var answers: [Int: [Int: RowAnswer]] = [:]
+
+    /// A chart's draft and record with its answers in them.
+    func settled(chart: Int, draft: ChartDraft, record: ImportRecord) -> (draft: ChartDraft, record: ImportRecord) {
+        guard let asked = questions[chart], let given = answers[chart], !given.isEmpty else { return (draft, record) }
+        return asked.apply(given, to: draft, record: record)
+    }
+
+    /// A check's record as the answers so far leave it, for the words on the sheet.
+    func asLeft(_ record: ImportRecord, chart: Int) -> ImportRecord {
+        guard let given = answers[chart], !given.isEmpty else { return record }
+        var left = record
+        left.rowsAnswered = given.keys.sorted()
+        return left
+    }
+
     /// The chart pieces being checked, in the order they are checked, with the rows each is
     /// checked against: what "Skip the check" settles when it stops them.
     var pieceCheckPlan: [(chart: Int, section: RowSection)] = []
@@ -96,7 +115,7 @@ final class PDFImportState {
         var lines: [Int: String] = [:]
         for piece in draft?.pieces ?? [] {
             guard let chart = chartIndex(ofPiece: piece.id), case .done(let record) = pieceChecks[chart],
-                  let line = Self.checkSentence(record) else { continue }
+                  let line = Self.checkSentence(asLeft(record, chart: chart)) else { continue }
             lines[piece.id] = line
         }
         return lines
@@ -129,7 +148,7 @@ final class PDFImportState {
     /// The one-chart check's, once it is done.
     var checkShown: CheckShown? {
         guard case .done(let record) = check else { return nil }
-        return shown(record)
+        return shown(asLeft(record, chart: 0))
     }
 
     /// Each checked chart piece's, keyed by `OutlineDraft.Piece.id`.
@@ -137,7 +156,7 @@ final class PDFImportState {
         var result: [Int: CheckShown] = [:]
         for piece in draft?.pieces ?? [] {
             guard let chart = chartIndex(ofPiece: piece.id), case .done(let record) = pieceChecks[chart] else { continue }
-            result[piece.id] = shown(record)
+            result[piece.id] = shown(asLeft(record, chart: chart))
         }
         return result
     }
@@ -203,6 +222,9 @@ struct PDFImportSheet: View {
                                 OutlineReviewSection(draft: Binding(get: { state.draft ?? draft }, set: { state.draft = $0 }),
                                                      leftOut: r.pieced?.outline.leftOut ?? []) { piece in
                                     if let shown = shown[piece.id] { CheckResult(state: state, shown: shown, alignment: .leading) }
+                                    if let chart = state.chartIndex(ofPiece: piece.id), let charts = r.pieced?.charts, charts.indices.contains(chart) {
+                                        RowQuestionsSection(state: state, chart: chart, palette: charts[chart].draft.palette)
+                                    }
                                 }
                             }
                             if let checking = state.pieceChecking {
@@ -223,7 +245,10 @@ struct PDFImportSheet: View {
                                 Button("Skip the check") { model.skipPDFCheck() }.font(Font.Heather.caption)
                             }
                         case .done(let record):
-                            CheckResult(state: state, shown: state.shown(record), alignment: .center)
+                            CheckResult(state: state, shown: state.shown(state.asLeft(record, chart: 0)), alignment: .center)
+                            if let palette = state.reading?.draft.palette {
+                                RowQuestionsSection(state: state, chart: 0, palette: palette)
+                            }
                         }
                         Button("Add to library") {
                             state.stage = .saving  // set before the save runs: no second tap, no cancel underneath it

@@ -390,6 +390,8 @@ def cmd_import(args) -> int:
         print(line)
     for line in result.warnings:
         print(f"warning: {line}")
+    for f in result.findings:
+        print(f"{'question' if f.severity == 'ask' else 'warning'}: {f.message}")
     print(f"read {result.width}x{result.height} cells, {len(result.palette)} colour(s) from {src.name}")
     if args.dry_run:
         return 0
@@ -495,7 +497,7 @@ def build_parser():
         "--rows",
         choices=["auto", "written", "grid"],
         default="auto",
-        help="the chart's source: the written rows when present (auto), always the written rows, or the grid",
+        help="where the picture and the written rows differ: keep the picture and ask (auto), take the rows, or take the picture",
     )
     i.add_argument(
         "--grid-only", action="store_true", help="skip the prose: write the folder with placeholders"

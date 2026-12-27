@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as pkg_version
@@ -174,6 +175,10 @@ def _gauge_number(v: float) -> float | int:
     return int(f) if f.is_integer() else f
 
 
+def rows_sha256(rows: list[str]) -> str:
+    return hashlib.sha256("\n".join(rows).encode()).hexdigest()
+
+
 def chart_json(a, meta, gauge_key, report, variant="final"):
     st, rows_per_in = meta.gauges.get(gauge_key, gr.GAUGES[gauge_key])
     if gr.current_gauge() != (st, rows_per_in):
@@ -243,6 +248,9 @@ def chart_json(a, meta, gauge_key, report, variant="final"):
         "stats": {},  # placeholder holds this key's position; replaced below once chart/gauge are on doc
         "ext": {"graphghan": {"report": report_out}},
     }
+    # The import's record is about the chart that was imported: once the design changes it, it says nothing.
+    if meta.imported and meta.imported.get("rows_sha256") == rows_sha256(rows):
+        doc["ext"]["graphghan"]["import"] = meta.imported["record"]
     # cell_kind/size_derives read chart.cell and gauge.unit off the real document; both are already
     # on `doc` above, so no synthetic proxy is needed. Assigning to the existing "stats" key
     # preserves its position (Python dict semantics), keeping this byte-identical to before.

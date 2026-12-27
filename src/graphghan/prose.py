@@ -10,17 +10,15 @@ that fails is reported with its number, page and text, never corrected.
 from __future__ import annotations
 
 import json
-import math
 import re
 from pathlib import Path
 
 import numpy as np
 
-from .chartdoc import CODE_RE, HEX_RE
+from .chartdoc import CODE_RE, HEX_RE, MAX_SIDE
 
 SCHEMA_ID = "graphghan-import/1"
 ROW1_POSITIONS = ("bottom-right", "bottom-left", "top-left", "top-right")
-MISMATCH_LIMIT = 0.10  # more rows than this disagreeing with the grid means the orientation is wrong
 STITCH_KEYS = {
     "single crochet": "sc",
     "half double crochet": "hdc",
@@ -100,6 +98,15 @@ def check_prose(doc) -> list[str]:
         v = chart.get(key)
         if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1):
             problems.append(f"chart.{key} {v!r} is not a positive integer")
+        elif v is not None and v > MAX_SIDE:
+            problems.append(f"chart.{key} {v} is more than {MAX_SIDE}, the longest side a chart can have")
+    pages = chart.get("pages", [])
+    for i, page in enumerate(pages if isinstance(pages, list) else [pages]):
+        for key in ("rows", "cols"):
+            v = page.get(key) if isinstance(page, dict) else page
+            pair = isinstance(v, (list, tuple)) and len(v) == 2 and all(type(n) is int and n > 0 for n in v)
+            if v is not None and not pair:
+                problems.append(f"chart.pages[{i}].{key} {v!r} is not [first, last]")
     rows = doc.get("written_rows", [])
     if not isinstance(rows, list):
         problems.append("written_rows is not a list")
@@ -116,9 +123,14 @@ def check_prose(doc) -> list[str]:
         if not isinstance(r, dict):
             problems.append(f"written_rows[{i}] is not an object")
             continue
+        if r.get("error"):
+            continue  # a row its reader gave up on: counted as unread, never laid on the grid
         n = r.get("row")
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
             problems.append(f"written_rows[{i}].row {n!r} is not a positive integer")
+        total = r.get("total")
+        if total is not None and type(total) is not int:
+            problems.append(f"written_rows[{i}] (row {n}) total {total!r} is not a whole number")
         runs = r.get("runs")
         if not isinstance(runs, list) or not runs:
             problems.append(f"written_rows[{i}] (row {n}) has no runs")
@@ -237,43 +249,6 @@ def written_to_grid(
             cells.reverse()
         grid[grid_row(r["row"], height, row1)] = cells
     return grid, []
-
-
-def cross_check(
-    from_rows: np.ndarray, from_grid: np.ndarray, row1: str = "bottom-right"
-) -> tuple[list[str], str | None]:
-    """Rows that disagree with the grid read off the chart: warnings, plus an error when so many
-    disagree that the orientation, not the reading, must be wrong."""
-    if from_rows.shape != from_grid.shape:
-        return (
-            [],
-            f"written rows give {from_rows.shape[1]}x{from_rows.shape[0]}, the chart reads {from_grid.shape[1]}x{from_grid.shape[0]}",
-        )
-    height, width = from_rows.shape
-    mismatches = []
-    for y in range(height):
-        diff = np.flatnonzero(from_rows[y] != from_grid[y])
-        if len(diff):
-            row = height - y if row1.startswith("bottom") else y + 1
-            x = int(diff[0])
-            col = width - x if row1.endswith("right") else x + 1
-            mismatches.append(f"row {row}: {len(diff)} cell(s) differ from the chart, first at column {col}")
-    error = None
-    if len(mismatches) > max(1, math.ceil(MISMATCH_LIMIT * height)):
-        hint = ""
-        if np.array_equal(from_rows[::-1], from_grid):
-            hint = (
-                " The grid matches when flipped top to bottom: chart.row1 probably starts at the other edge."
-            )
-        elif np.array_equal(from_rows[:, ::-1], from_grid):
-            hint = " The grid matches when flipped left to right: chart.row1 probably starts at the other corner."
-        elif np.array_equal(from_rows[::-1, ::-1], from_grid):
-            hint = " The grid matches when rotated: chart.row1 is probably the opposite corner."
-        error = (
-            f"{len(mismatches)} of {height} rows disagree with the chart; the row-1 position or "
-            f"direction is probably wrong, not the rows.{hint}"
-        )
-    return mismatches, error
 
 
 # ---------- metadata ----------

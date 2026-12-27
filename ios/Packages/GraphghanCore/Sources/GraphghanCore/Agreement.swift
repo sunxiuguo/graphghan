@@ -9,7 +9,18 @@ public struct Finding: Equatable, Sendable {
     public let code: String
     /// For the maker, as a whole sentence.
     public let message: String
-    public init(code: String, message: String) { self.code = code; self.message = message }
+    /// The row a question is about, by its number; nil for one about the whole chart.
+    public let row: Int?
+    /// Where the rows fit better: the corner row 1 starts in, and which way every row reads.
+    public let corner: String?
+    public let everyRow: String?
+    public init(code: String, message: String, row: Int? = nil, corner: String? = nil, everyRow: String? = nil) {
+        self.code = code
+        self.message = message
+        self.row = row
+        self.corner = corner
+        self.everyRow = everyRow
+    }
 }
 
 /// Where a pattern contradicts itself. Mirrors graphghan.agreement: the same comparisons in the same

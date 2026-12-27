@@ -35,6 +35,25 @@ import Testing
         #expect(ImportRecord(json: json) == rec(.stopped, 34, [3]) && json["graphghan"]?["import"]?["rows_total"]?.intValue == 77)
     }
 
+    /// #264: what was read and what the maker settled go with the chart, and a record from before then
+    /// reads as it did.
+    @Test func theRecordKeepsWhatWasSettled() throws {
+        var rec = ImportRecord(grid: true, check: .finished, rowsChecked: 77, rowsTotal: 77, rowsDisagree: [12, 40], gaugePrinted: false, problem: nil)
+        #expect(rec.json()["graphghan"]?["import"]?["readings"] == nil && rec.json()["graphghan"]?["import"]?["rows_answered"] == nil)
+        rec.readings = ["picture", "rows", "totals"]
+        rec.rowsAnswered = [40]
+        #expect(ImportRecord(json: rec.json()) == rec && rec.openRows == [12])
+        #expect(rec.sentence == "Row 12 disagrees with the chart. It was left as drawn; check it against the PDF.")
+        rec.rowsAnswered = [12, 40]
+        #expect(rec.sentence == "You settled every row that differed from its written instructions.")
+        rec.problem = "The rows match the picture better if row 1 starts at the bottom left: 8 of 8 rows match exactly that way, and 1 from the bottom right."
+        #expect(rec.sentence == rec.problem! + " The chart is as drawn.")
+        rec.rowsAnswered = [40]
+        rec.rowsUnread = 2
+        rec.rowsChecked = 0
+        #expect(rec.sentence == rec.problem! + " 2 rows could not be read at all. Row 12 disagrees with the chart. It was left as drawn; check it against the PDF.")
+    }
+
     @Test func theOwnPDFsChartPageIsTheSliceTheMacExported() throws {
         let doc = try #require(PDFDocument(url: Fixtures.importPDF("craigh-na-dun-final-sc")))
         let (page, header) = try #require(PageRender.firstChartPage(doc))

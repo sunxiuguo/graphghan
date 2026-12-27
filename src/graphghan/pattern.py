@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +39,8 @@ class PatternMeta:
     language: str
     stitches: dict[str, dict]
     checks: dict
+    # What an import read and compared, `{"rows_sha256", "record"}`; None for a chart made here.
+    imported: dict | None
     dir: Path
 
 
@@ -52,6 +55,8 @@ def find_repo_root(start: str | Path | None = None) -> Path:
 def pattern_dir(slug: str, root: Path | None = None) -> Path:
     return (root or find_repo_root()) / "patterns" / slug
 
+
+IMPORT_FILE = "import.json"  # beside pattern.toml, written by `graphghan import`
 
 # [checks]: the shape invariants a pattern opts into (#114). Row totals, palette codes and palette
 # closure always run; these describe a bordered, mirrored blanket and a chart made elsewhere
@@ -174,6 +179,7 @@ def load_pattern(pattern_dir: str | Path) -> PatternMeta:
         language=p.get("language", ""),
         stitches=stitches,
         checks=checks,
+        imported=json.loads((d / IMPORT_FILE).read_text()) if (d / IMPORT_FILE).exists() else None,
         dir=d,
     )
 
