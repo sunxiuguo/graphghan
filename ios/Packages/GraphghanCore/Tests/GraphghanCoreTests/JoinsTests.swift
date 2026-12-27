@@ -95,11 +95,12 @@ struct JoinsTests {
     /// The panel with its working order written out, one pass to each grid row in this order. Its id is no
     /// longer right, which is not what is being asked, and its chain is left out, because it is only long
     /// enough for the row the pattern starts with.
-    static func panel(passes order: [Int]) throws -> JoinBody {
+    static func panel(passes order: [Int], perRow: Int = 1) throws -> JoinBody {
         let sequence = try WorkSequence(chart: panel())
         var json = try #require(JSONSerialization.jsonObject(with: Fixtures.pieces("charts/final-sc/chart.json")) as? [String: Any])
         var technique = try #require(json["technique"] as? [String: Any])
         technique["start"] = nil
+        if perRow > 1 { technique["passes_per_row"] = perRow }
         json["technique"] = technique
         json["foundation"] = nil
         json["passes"] = try order.map { y in
@@ -117,6 +118,8 @@ struct JoinsTests {
         #expect((1 ... 5).map { down.stitches(row: $0) } == [3, 6, 7, 5, 3])
         #expect((1 ... 5).map { up.stitches(row: $0) } == [3, 5, 7, 6, 3])
         #expect(try Self.panel(passes: [2, 1, 0, 3, 4]).why == JoinBody.noOrder)
+        #expect(try Self.panel(passes: [4, 4, 3, 3, 2, 2, 1, 1, 0, 0], perRow: 2).stitches(row: 5) == 3)
+        #expect(try Self.panel(passes: [4, 3, 4, 3, 2, 2, 1, 1, 0, 0], perRow: 2).why == JoinBody.noOrder)
     }
 
     /// A schema 1 pattern is one piece, its default chart, and can still be folded and sewn to itself.
@@ -172,6 +175,26 @@ struct JoinsTests {
         #expect(with.id == without.id)
         #expect(with.gauge?.rows == 16)
         #expect(without.gauge == nil)
+    }
+
+    /// Labels and gauge are in no id, so two pieces can share one. Here the strip is worked in rounds, the
+    /// fin has the same words in rows, and each is measured as its own file says.
+    @Test func twoPiecesWithOneIDKeepTheirOwnFiles() throws {
+        var entries = try PatternBundleTests.piecedEntries()
+        let strip = try Fixtures.pieces("pieces/strip.rows.json")
+        let rounds = try #require(String(data: strip, encoding: .utf8)).replacingOccurrences(of: "\"label\": \"R ", with: "\"label\": \"Rnd ")
+        entries["pieces/strip.rows.json"] = Data(rounds.utf8)
+        entries["pieces/fin.rows.json"] = strip
+        var json = try #require(JSONSerialization.jsonObject(with: Fixtures.pieces("pattern.json")) as? [String: Any])
+        var pieces = try #require(json["pieces"] as? [[String: Any]])
+        let (a, b) = (try #require(pieces.firstIndex { $0["id"] as? String == "strip" }), try #require(pieces.firstIndex { $0["id"] as? String == "fin" }))
+        pieces[b]["rows_id"] = pieces[a]["rows_id"]
+        json["pieces"] = pieces
+        let join: [String: Any] = ["a": [["piece": "fin", "edge": "left", "from": 1, "to": 9]], "b": [["piece": "panel", "edge": "left"]]]
+        json["assembly"] = [["title": "Sew the fin on", "joins": [join]]]
+        entries[PatternBundle.manifestName] = try JSONSerialization.data(withJSONObject: json)
+        let data = try ZipBuilder(items: entries.map { ZipBuilder.Item($0.key, $0.value) }).build()
+        #expect(throws: BundleError.badJoin("Sew the fin on: it names row 9, but Fin has 5 rows.")) { try PatternBundle.read(data) }
     }
 
     @Test func aMisplacedJoinSaysWhichStepAndWhy() throws {

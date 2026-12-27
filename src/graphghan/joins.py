@@ -14,6 +14,7 @@ import math
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from itertools import groupby
 
 from .chartdoc import UnsupportedTechnique, cell_kind, no_stitch_code, parse_runs, sequence, size_derives
 from .findings import Finding
@@ -107,7 +108,8 @@ def _upwards(doc: dict) -> bool | None:
     """Whether row 1 is the grid's last row. The passes say so where a chart lists them. None when they
     don't work the rows one after another."""
     try:
-        worked = list(dict.fromkeys(p.get("grid_row") for p in sequence(doc)))
+        # Tunisian works each row there and back; coming back to a row later is another order.
+        worked = [y for y, _ in groupby(p.get("grid_row") for p in sequence(doc))]
     except UnsupportedTechnique:
         return None
     down = list(range(len(doc["rows"])))
@@ -238,7 +240,7 @@ class NotCompared:
 
 def _place(s: dict, body: Body) -> tuple[str | None, str | None]:
     """What this stretch names that its piece does not have, and what it names that nobody can look for."""
-    title, rows = body.title, body.rows
+    title, rows, unsaid = body.title, body.rows, None
     ends = [n for n in (s.get("from"), s.get("to")) if n is not None]
     if s["edge"] in STITCH_EDGES:
         row = 1 if s["edge"] == "first" else rows
@@ -246,7 +248,7 @@ def _place(s: dict, body: Body) -> tuple[str | None, str | None]:
     else:
         if ends and max(ends) > (body.stated_rows or 0) and rows is None:
             why = body.why or "has no last row"
-            return None, f"{title} {why}, so row {max(ends)} wasn't looked for"
+            unsaid = f"{title} {why}, so row {max(ends)} wasn't looked for"
         if ends and rows is not None and max(ends) > rows:
             return f"it names row {max(ends)}, but {title} has {rows} row{'' if rows == 1 else 's'}", None
         slant = ((s.get("from_stitch"), s.get("from") or 1), (s.get("to_stitch"), s.get("to") or rows))
@@ -255,11 +257,11 @@ def _place(s: dict, body: Body) -> tuple[str | None, str | None]:
         has = None if row is None else body.stitches(row)
         if has is None:
             why = body.why or ("has no last row" if row is None else f"states no stitch count for row {row}")
-            return None, f"{title} {why}, so stitch {stitch} wasn't looked for"
-        if stitch > has:
+            unsaid = unsaid or f"{title} {why}, so stitch {stitch} wasn't looked for"
+        elif stitch > has:
             many = f"{has} stitch{'' if has == 1 else 'es'}"
             return f"it names stitch {stitch} of row {row}, but {title} has {many} there", None
-    return None, None
+    return None, unsaid
 
 
 def _reach(s: dict, body: Body) -> tuple[int, int]:

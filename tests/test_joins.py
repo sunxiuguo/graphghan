@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from graphghan import joins, manifestdoc
+from graphghan import joins, manifestdoc, verify
 from graphghan.joins import Body, check, side_length
 from graphghan.rowsdoc import rows_findings
 from graphghan.verify import verify_pattern
@@ -262,6 +262,7 @@ def test_the_passes_say_which_row_is_the_first():
     assert (up.stitches(1), up.stitches(5)) == (3, 1)
     assert with_passes([4, 4, 3, 3, 2, 2, 1, 1, 0, 0]) == up  # Tunisian: there and back
     assert with_passes([2, 1, 0, 3, 4]).why == joins.NO_ORDER  # from the middle out
+    assert with_passes([4, 3, 4, 3, 2, 2, 1, 1, 0, 0]).why == joins.NO_ORDER  # back to a row already worked
 
 
 def test_a_manifest_without_pieces_measures_its_chart():
@@ -271,6 +272,27 @@ def test_a_manifest_without_pieces_measures_its_chart():
     manifest["assembly"] = [{"title": "Fold it", "joins": [{"a": [side], "b": [side | {"edge": "right"}]}]}]
     (finding,) = verify_pattern(manifest, documents).findings
     assert finding.code == "join.place" and "5 rows" in finding.message
+
+
+def test_one_grid_at_two_gauges_is_measured_at_the_default():
+    """A chart's id leaves its gauge out, so a pattern can list one id twice."""
+    manifest, documents = pattern()
+    (chart,) = manifest["charts"]
+    gauge = documents[chart["path"]]["gauge"]
+    documents["charts/other/chart.json"] = documents[chart["path"]] | {
+        "gauge": gauge | {"rows": gauge["rows"] * 4}
+    }
+    other = chart | {"path": "charts/other/chart.json", "default": False}
+    manifest |= {"schema": 1, "pieces": None}
+    bodies = []
+    for charts in ([chart, other], [other, chart]):
+        reports = [(c["path"], verify.verify_chart(documents[c["path"]])) for c in charts]
+        bodies.append(verify._bodies(manifest | {"charts": charts}, documents, reports)["chart"])
+    assert (
+        bodies[0]
+        == bodies[1]
+        == joins.chart_body({"title": manifest["title"], "make": 1}, documents[chart["path"]])
+    )
 
 
 def test_another_files_rows_are_not_blamed():
