@@ -9,7 +9,7 @@ Builds on: `docs/chart-format.md` §Verification (the report and codes #267 adde
 `2026-09-19-pattern-pdf-import-export-design.md` §6 and `2026-09-20-phone-pdf-import-design.md`
 (the two importers), `2026-09-14-cell-cardinality-design.md` (withhold rather than lie).
 Extends: #50, whose rule this keeps: refuse what is provably unworkable, allow what is unusual.
-Covers: #263 (built), #264, #265, #266, and joining (§8; its issue is still to be filed).
+Covers: #263 (built), #264, #265, #271 (joining) and #266.
 
 ## 1. Purpose
 
@@ -55,7 +55,7 @@ and the order they are built in.
 | 1 | One report, and the schema's rules in both readers | #263 | §2 | built (#267) |
 | 2 | Import as evidence | #264 | §6 | 1 |
 | 3 | The pattern agrees with itself | #265 | §7 | 1 |
-| 4 | Joining: the pieces fit together | to be filed | §8 | 3 |
+| 4 | Joining: the pieces fit together | #271 | §8 | 3 |
 | 5 | The repair loop and likely-wrong warnings | #266 | §9 | 3, and 4 for anything in pieces |
 
 Pieces 2 and 3 do not need each other. Piece 4 comes after 3 because it needs the pattern-level report
@@ -175,7 +175,7 @@ as `ChartError` did. An `ask` or a `warn` does not stop a bundle opening.
 - **A total that counts the turning chain is not a mistake.** `self.count` allows the chain's stitch
   when `gauge.boundary.counts_as_stitch` is true (§12, question 7).
 
-## 8. Joining
+## 8. Joining (#271)
 
 ### 8.1 What can and cannot be known
 
@@ -308,7 +308,7 @@ One plan and one pull request each, in §3's order, except where noted.
 1. Built: #267.
 2. **Import (#264).** Two plans: the record, the checks and Python; then the phone's question screen.
 3. **Agreement (#265).** One plan. `verify_pattern` first, then the checks in both readers.
-4. **Joining.** One plan, in this order inside it: the three lines that need no data (§8.4); the
+4. **Joining (#271).** One plan, in this order inside it: the three lines that need no data (§8.4); the
    format, schemas and fixtures; the checks in both readers; the project screen.
 5. **The loop (#266).** Two plans: `check --json`, the skill's loop and the threshold-free warnings;
    then row arithmetic. The threshold warnings wait for §12's answers.
