@@ -113,7 +113,9 @@ import GraphghanCore
 
     /// #79: every tap used to save in time proportional to the event log, because the events were
     /// a to-many array on the project and each insert maintained the inverse. A ratio, not a
-    /// threshold, so the test means the same thing on a laptop, a CI runner and a phone.
+    /// threshold, so the test means the same thing on a laptop, a CI runner and a phone. Each side is
+    /// the best of three: a busy runner can only make a window slower, and one hiccup in a single
+    /// window was enough to double it (#153).
     @Test func applyCostDoesNotGrowWithTheEventLog() async throws {
         let h = try await makeHarness()
         let craigh = try TestFixtures.data("craigh-na-dun.chart.json")
@@ -127,11 +129,12 @@ import GraphghanCore
             for _ in 0..<n { _ = h.service.apply(.advance, to: p, in: seq) }
             return Double(DispatchTime.now().uptimeNanoseconds - t) / 1_000_000
         }
+        func best() -> Double { (0..<3).map { _ in advance(200) }.min() ?? .infinity }
         _ = advance(200)                 // warm up and reach ~200 events
-        let early = advance(200)         // events 200 → 400
-        _ = advance(1600)                // → 2,000
-        let late = advance(200)          // events 2,000 → 2,200
-        #expect(try h.service.events(for: p).count == 2200)
+        let early = best()               // events 200 → 800
+        _ = advance(1200)                // → 2,000
+        let late = best()                // events 2,000 → 2,600
+        #expect(try h.service.events(for: p).count == 2600)
         #expect(late <= early * 2, "200 taps took \(early) ms at 200 events and \(late) ms at 2,000")
     }
 
