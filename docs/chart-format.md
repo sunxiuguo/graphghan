@@ -470,12 +470,13 @@ fitting a zipper. An absent `joins` says that nobody recorded it.
 
 - `a` and `b` are the two sides, each a non-empty list of stretches in the order they are sewn.
 - `piece` is a `pieces[].id`. `copy`, from 1, picks one of a piece made more than once; absent means that
-  every copy is joined this way.
-- `edge` is `first` (the foundation edge), `last` (the top of the last row), `left`, `right`, or `face` for
+  every copy is joined this way, each on its own. Two fins that share one edge are two joins, or two
+  stretches with a `copy` each.
+- `edge` is `first` (the bottom of row 1, a stitch for each stitch in it), `last` (the top of the last row), `left`, `right`, or `face` for
   a piece sewn onto the surface. Left and right are as the right side faces the maker. A written piece does
   not say which side that is, so there they mean only its two long sides.
 - `from` and `to` are 1-based and inclusive: rows on `left`, `right` and `face`; stitches on `first` and
-  `last`, counted from the left. Row 1 is the first row worked, and stitch 1 the row's first stitch, not the
+  `last`, counted from the left. Row 1 is the first row worked, as the chart's `passes` have it or its technique, and stitch 1 the row's first stitch, not the
   grid's first column. Absent means as far as the edge goes.
 - `from_stitch` and `to_stitch`, on a `face` only, say where a slanted line starts in row `from` and ends in
   row `to`.
@@ -622,13 +623,17 @@ A report's `not_checked` also uses codes that no check gives: `src.compare`, `ou
 How the `join.*` checks measure an edge, so that both readers measure it alike:
 
 - Only a piece worked in rows of stitches is measured: technique `rows` or `tunisian`, with a cell that is a
-  stitch, or written rows none of which is labelled a round. A row or stitch named on any other piece, or
-  past the last stated row of an open-ended one, is listed as not looked for.
+  stitch and rows worked one after another from an edge, or written rows none of which is labelled a round.
+  A row or stitch named on any other piece, or past where the last entry of an open-ended one starts, is
+  listed as not looked for.
 - `first` and `last` count the stitches of row 1 and of the last row; a side counts one for each row. A side
   that moves by more than one stitch between two rows is not counted, and nor is a written side unless every
   row in the stretch states its `count` and neighbours differ by at most one.
 - A length is stitches or rows at that piece's gauge. A side is measured along its slope. A written piece
   states only its counts, so both of its sides are taken to move alike.
+- Pieces that join into several groups are fine when the groups are alike, as a pair of slippers is.
+- `join.none` and the rest are said only of a pattern that makes more than one piece, or whose one piece is
+  joined to itself.
 
 ### What an import records
 

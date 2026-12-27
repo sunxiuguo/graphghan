@@ -17,6 +17,14 @@ ROOT = Path(__file__).resolve().parents[1]
 PIECES = ROOT / "fixtures" / "chart-format" / "pieces-basic"
 CASES = json.loads((ROOT / "fixtures" / "verify" / "joins.json").read_text(encoding="utf-8"))["cases"]
 
+SEVERITY = {
+    "join.place": ("refuse", "proved"),
+    "join.count": ("ask", "proved"),
+    "join.length": ("warn", "likely"),
+    "join.apart": ("warn", "likely"),
+    "join.none": ("info", "proved"),
+}
+
 
 def schema(name):
     return json.loads((ROOT / "schema" / f"{name}.schema.json").read_text(encoding="utf-8"))
@@ -54,10 +62,12 @@ def test_the_shared_cases(case):
         assert case["pages"] in notes[0].message
     if "loose" in case:
         assert all(title in findings[-1].message for title in case["loose"])
+    if "says" in case:
+        assert case["says"] in findings[0].message
     if "lengths" in case:
         join = case["assembly"][0]["joins"][0]
         assert [side_length(join[k], made) for k in ("a", "b")] == pytest.approx(case["lengths"], abs=1e-3)
-    assert {f.severity for f in findings if f.code == "join.place"} <= {"refuse"}
+    assert all((f.severity, f.certainty) == SEVERITY[f.code] for f in findings)
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c["name"])
@@ -199,7 +209,8 @@ def test_row_1_is_the_first_row_worked():
     [
         (lambda d: d["technique"].update(type="rounds"), joins.NOT_ROWS),
         (lambda d: d["technique"].update(type="c2c"), joins.NOT_ROWS),
-        (lambda d: d["technique"].update(type="tunisian"), None),
+        (lambda d: d["technique"].update(type="tunisian"), joins.NO_ORDER),
+        (lambda d: d["technique"].pop("start"), None),
         (lambda d: d["chart"].update(cell={"kind": "tile"}), joins.NOT_ROWS),
     ],
 )
@@ -226,5 +237,63 @@ def test_a_written_piece_in_rounds_has_no_sides(label):
     strip = read(PIECES / "pieces" / "strip.rows.json")
     strip["rows"][1]["label"] = label
     assert joins.written_body({"title": "Strip", "make": 1}, strip).why == joins.NOT_ROWS
-    strip["rows"][1]["label"] = "Roundel row 1"
+    strip["rows"][1] |= {"label": "R 2", "text": f"{label}: 6 sc"}
+    assert joins.written_body({"title": "Strip", "make": 1}, strip).why == joins.NOT_ROWS
+    strip["rows"][1] |= {"label": "Roundel row 1", "text": "6 sc"}
     assert joins.written_body({"title": "Strip", "make": 1}, strip).why is None
+
+
+def with_passes(order):
+    """The panel with its working order written out, one pass to each grid row in this order."""
+    from graphghan.chartdoc import sequence
+
+    chart = read(PIECES / "charts" / "final-sc" / "chart.json")
+    chart["rows"][0] = "3N1A3N"
+    by_row = {p["grid_row"]: p for p in sequence(chart)}
+    del chart["technique"]["start"]
+    chart["passes"] = [by_row[y] for y in order]
+    return joins.chart_body({"title": "Panel", "make": 1}, chart)
+
+
+def test_the_passes_say_which_row_is_the_first():
+    """`start` only matters to a chart that leaves its order to be worked out."""
+    down, up = with_passes([0, 1, 2, 3, 4]), with_passes([4, 3, 2, 1, 0])
+    assert (down.stitches(1), down.stitches(5)) == (1, 3)
+    assert (up.stitches(1), up.stitches(5)) == (3, 1)
+    assert with_passes([4, 4, 3, 3, 2, 2, 1, 1, 0, 0]) == up  # Tunisian: there and back
+    assert with_passes([2, 1, 0, 3, 4]).why == joins.NO_ORDER  # from the middle out
+
+
+def test_a_manifest_without_pieces_measures_its_chart():
+    manifest, documents = pattern()
+    manifest |= {"schema": 1, "pieces": None}
+    side = {"piece": "chart", "edge": "left", "from": 1, "to": 9}
+    manifest["assembly"] = [{"title": "Fold it", "joins": [{"a": [side], "b": [side | {"edge": "right"}]}]}]
+    (finding,) = verify_pattern(manifest, documents).findings
+    assert finding.code == "join.place" and "5 rows" in finding.message
+
+
+def test_another_files_rows_are_not_blamed():
+    manifest, documents = pattern()
+    join = {"a": [stretch(**{"to": 5})], "b": [{"piece": "panel", "edge": "left"}]}
+    manifest["assembly"][0]["joins"] = [join]
+    documents["pieces/strip.rows.json"] = documents["pieces/fin.rows.json"]
+    assert [f.code for f in verify_pattern(manifest, documents).findings] == ["form.id"]
+
+
+def test_a_refused_manifest_still_says_nobody_looked_at_the_seams():
+    manifest, documents = pattern()
+    manifest["id"] = "Not A Slug"
+    assert "join.seams" in {n.code for n in verify_pattern(manifest, documents).not_checked}
+
+
+def test_a_number_no_reader_can_hold_is_unreadable():
+    manifest, documents = pattern()
+    manifest["assembly"][0]["joins"] = [GOOD | {"a": [stretch(**{"to": 1e300})]}]
+    assert [f.code for f in verify_pattern(manifest, documents).findings] == ["form.unreadable"]
+
+
+def test_pages_nobody_checks_do_no_harm():
+    manifest, documents = pattern()
+    manifest["assembly"] = [{"title": "Sew", "pages": [-5, 2**63 - 1, 3.0]}]
+    assert any("-5, 3 and" in n.message for n in verify_pattern(manifest, documents).not_checked)

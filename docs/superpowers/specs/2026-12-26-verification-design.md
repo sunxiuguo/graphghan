@@ -220,7 +220,7 @@ side, and leaves the top open:
 The numbers above are made up. Orca's pages 13 to 16 have since been read (§12), and three things in this
 list came from them: `fit: "adjusted"`, a slanted `face`, and `hardware`.
 
-- `edge`: `first` (the foundation edge), `last` (the top of the last row), `left`, `right`, or `face`
+- `edge`: `first` (the foundation edge, counted as row 1's stitches), `last` (the top of the last row), `left`, `right`, or `face`
   for a piece sewn onto the surface, as Orca's fins are. Left and right are as the right side faces
   the maker. A written piece does not say which side that is, so there they mean only its two long
   sides.
@@ -249,7 +249,7 @@ in the rows id. `docs/chart-format.md`, `manifest.schema.json` and `rows.schema.
 | `join.place` | refuse | a join is malformed, or names a piece, copy, row or stitch the pattern does not have |
 | `join.count` | ask | `match` is `stitch`, the join is not `adjusted`, and the two sides have different counts |
 | `join.length` | warn, likely | `match` is `length`, there is no `fit`, and the lengths differ by more than 15% |
-| `join.apart` | warn, likely | every step states its joins, and they leave the pieces in more than one group; the sentence names the ones left over |
+| `join.apart` | warn, likely | every step states its joins, and they leave the pieces in more than one group, unless the groups are alike (a pair of slippers); the sentence names the ones left over |
 | `join.none` | info | the pattern makes more than one piece and has no assembly |
 
 - **Length** is stitches or rows ÷ that piece's gauge. A shaped side is measured along its slope, from

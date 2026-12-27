@@ -48,6 +48,7 @@ struct JoinBody: Sendable, Equatable {
     }
 
     static let notRows = "isn't worked in rows of stitches"
+    static let noOrder = "doesn't work its rows one after another"
     static let notRead = "couldn't be read"
 
     let title: String
@@ -63,18 +64,35 @@ struct JoinBody: Sendable, Equatable {
     }
 
     /// A chart piece.
-    init(piece: ManifestPiece, chart: Chart) {
+    init(title: String, make: Int = 1, chart: Chart) {
         guard ["rows", "tunisian"].contains(chart.document.techniqueType), chart.cellKind == .stitch else {
-            self.init(title: piece.title, make: piece.make, shape: .unknown(why: Self.notRows))
+            self.init(title: title, make: make, shape: .unknown(why: Self.notRows))
+            return
+        }
+        guard let upwards = Self.upwards(chart) else {
+            self.init(title: title, make: make, shape: .unknown(why: Self.noOrder))
             return
         }
         var spans: [Range<Int>] = (0 ..< chart.height).map { y in
             let worked = (0 ..< chart.width).filter { chart.isStitched(colorIndex: chart.cell(x: $0, y: y)) }
             return (worked.first ?? 0) ..< (worked.last.map { $0 + 1 } ?? 0)
         }
-        if chart.document.techniqueStart == "bottom" { spans.reverse() }
-        self.init(title: piece.title, make: piece.make, shape: .spans(spans),
-                  size: chart.sizeDerives ? Size(chart.document.gauge) : nil)
+        if upwards { spans.reverse() }
+        self.init(title: title, make: make, shape: .spans(spans), size: chart.sizeDerives ? Size(chart.document.gauge) : nil)
+    }
+
+    /// Whether row 1 is the grid's last row. The passes say so where a chart lists them. Nil when they
+    /// don't work the rows one after another.
+    private static func upwards(_ chart: Chart) -> Bool? {
+        guard let passes = try? WorkSequence(chart: chart).passes else { return nil }
+        var worked: [Int] = [], seen = Set<Int>()
+        for pass in passes {
+            guard let y = pass.gridRow else { return nil }
+            if seen.insert(y).inserted { worked.append(y) }
+        }
+        let down = Array(0 ..< chart.height)
+        if worked == Array(down.reversed()) { return true }  // a chart of one row is both
+        return worked == down ? false : nil
     }
 
     /// A written piece.
@@ -105,6 +123,12 @@ struct JoinBody: Sendable, Equatable {
         case .entries(let entries): entries.last?.to
         case .unknown: nil
         }
+    }
+
+    /// How many rows it surely has: all of them, or as far as an open-ended piece's last entry starts.
+    var statedRows: Int? {
+        if case .entries(let entries) = shape { return rows ?? entries.last?.from }
+        return rows
     }
 
     func stitches(row: Int) -> Int? {
@@ -188,17 +212,23 @@ public enum Joins {
 
     /// How much longer one edge may be before a seam by length is worth a second look.
     static let longer = 1.15
+    /// So that 23 rows against 20 is 15% to every reader, however its floating point rounds.
+    private static let slack = 1 + 1e-9
     private static let stitchEdges = ["first", "last"], rowEdges = ["left", "right"]
 
     /// A whole pattern, from the charts and written rows at hand, by id. A piece whose file isn't here has
     /// nothing to measure.
     public static func check(manifest: PatternManifest, charts: [String: Chart], rows: [String: RowsDocument]) -> Report {
+        // A manifest from the site was never checked, and one that doesn't hold together has no joins to look at.
+        guard (try? PatternBundle.validate(manifest)) != nil else { return Report() }
         guard let pieces = manifest.pieces else {
-            let title = manifest.title
-            return check(steps: manifest.assembly, pieces: [("chart", JoinBody(title: title, shape: .unknown(why: JoinBody.notRead)))])
+            let chart = manifest.defaultChart.flatMap { charts[$0.id] }
+            let body = chart.map { JoinBody(title: manifest.title, chart: $0) }
+                ?? JoinBody(title: manifest.title, shape: .unknown(why: JoinBody.notRead))
+            return check(steps: manifest.assembly, pieces: [("chart", body)])
         }
         return check(steps: manifest.assembly, pieces: pieces.map { piece in
-            if let chart = piece.chart.flatMap({ charts[$0] }) { return (piece.id, JoinBody(piece: piece, chart: chart)) }
+            if let chart = piece.chart.flatMap({ charts[$0] }) { return (piece.id, JoinBody(title: piece.title, make: piece.make, chart: chart)) }
             if let document = piece.rowsID.flatMap({ rows[$0] }) { return (piece.id, JoinBody(piece: piece, rows: document)) }
             return (piece.id, JoinBody(title: piece.title, make: piece.make, shape: .unknown(why: JoinBody.notRead)))
         })
@@ -260,9 +290,9 @@ public enum Joins {
         if stitchEdges.contains(s.edge) {
             if let end { named = [(end, s.edge == "first" ? 1 : rows)] }
         } else {
-            if let end {
+            if let end, end > body.statedRows ?? 0 {
                 guard let rows else { return (nil, "\(title) \(body.why ?? "has no last row"), so row \(end) wasn't looked for") }
-                if end > rows { return ("it names row \(end), but \(title) has \(plural(rows, "row", "rows"))", nil) }
+                return ("it names row \(end), but \(title) has \(plural(rows, "row", "rows"))", nil)
             }
             if let stitch = s.fromStitch { named.append((stitch, s.from ?? 1)) }
             if let stitch = s.toStitch { named.append((stitch, s.to ?? rows)) }
@@ -283,9 +313,14 @@ public enum Joins {
     private static func reach(_ s: JoinStretch, _ body: JoinBody) throws -> (first: Int, last: Int) {
         if let why = body.why { throw Unknown(why: "\(body.title) \(why)") }
         if s.edge == "face" { throw Unknown(why: "it is sewn to the face of \(body.title)") }
-        guard let rows = body.rows else { throw Unknown(why: "\(body.title) has no last row") }
-        if rowEdges.contains(s.edge) { return (s.from ?? 1, s.to ?? rows) }
-        let row = s.edge == "first" ? 1 : rows
+        // An open-ended piece still has its first row, and its sides as far as it is written.
+        let noEnd = Unknown(why: "\(body.title) has no last row")
+        if rowEdges.contains(s.edge) {
+            if let to = s.to, to <= body.statedRows ?? 0 { return (s.from ?? 1, to) }
+            guard let rows = body.rows else { throw noEnd }
+            return (s.from ?? 1, s.to ?? rows)
+        }
+        guard let row = s.edge == "first" ? 1 : body.rows else { throw noEnd }
         guard let most = body.stitches(row: row) else { throw Unknown(why: "\(body.title) states no stitch count for row \(row)") }
         return (s.from ?? 1, s.to ?? most)
     }
@@ -322,7 +357,11 @@ public enum Joins {
             if stitchEdges.contains(s.edge) {
                 total += Double(last - first + 1) * size.across
             } else {
-                total += try steps(s, body, first, last).reduce(size.up) { $0 + Double($1.times) * (size.up * size.up + $1.by * $1.by * size.across * size.across).squareRoot() }
+                total += size.up
+                for step in try steps(s, body, first, last) {
+                    let along = step.by * size.across
+                    total += Double(step.times) * (size.up * size.up + along * along).squareRoot()
+                }
             }
         }
         return total
@@ -330,16 +369,27 @@ public enum Joins {
 
     private enum Compared { case fine, found(String, String), not(String, String) }
 
-    private static func names(_ side: [JoinStretch], _ bodies: [String: JoinBody]) -> String {
-        var titles: [String] = []
-        for s in side { if let title = bodies[s.piece]?.title, !titles.contains(title) { titles.append(title) } }
-        return list(titles)
+    private static func called(_ body: JoinBody, _ copy: Int?) -> String {
+        guard let copy, body.make > 1 else { return body.title }
+        return "\(body.title) \(copy)"
+    }
+
+    private static func names(_ side: [JoinStretch], _ bodies: [String: JoinBody]) -> [String] {
+        var out: [String] = []
+        for s in side {
+            guard let body = bodies[s.piece] else { continue }
+            let name = called(body, s.copy)
+            if !out.contains(name) { out.append(name) }
+        }
+        return out
     }
 
     /// Whether the two sides of a well-placed join agree. The sentences lack the step's name.
     private static func compare(_ join: Join, _ bodies: [String: JoinBody]) -> Compared {
         if join.hardware == true { return .fine }
-        let a = names(join.a, bodies), b = names(join.b, bodies)
+        let one = names(join.a, bodies), other = names(join.b, bodies)
+        let a = list(one), b = list(other)
+        let has = one.count == 1 ? "has" : "have", have = other.count == 1 ? "has" : "have"
         let stitches = join.match == "stitch"
         let code = stitches ? "join.count" : "join.length"
         if join.match == nil { return .not(code, "the pattern doesn't say whether the edges meet stitch for stitch or by length, so they weren't compared.") }
@@ -348,10 +398,10 @@ public enum Joins {
         do {
             if stitches {
                 let one = try count(join.a, bodies), other = try count(join.b, bodies)
-                return one == other ? .fine : .found(code, "it is joined stitch for stitch, but \(a) has \(one) there and \(b) has \(other).")
+                return one == other ? .fine : .found(code, "it is joined stitch for stitch, but \(a) \(has) \(one) there and \(b) \(have) \(other).")
             }
             let one = try length(join.a, bodies), other = try length(join.b, bodies)
-            guard max(one, other) > min(one, other) * longer else { return .fine }
+            guard max(one, other) > min(one, other) * longer * slack else { return .fine }
             let unit = join.a.first.flatMap { bodies[$0.piece]?.size?.unit } ?? "cm"
             func said(_ x: Double) -> String {
                 let text = String(format: "%.1f", x / (JoinBody.Size.centimetres[unit] ?? 1))
@@ -383,8 +433,17 @@ public enum Joins {
         }
         for (id, body) in pieces {
             let copies = (named[id] ?? []).sorted()
-            for copy in copies { add(Node(piece: id, copy: copy), body.make > 1 ? "\(body.title) \(copy)" : body.title) }
-            for k in 0 ..< max(0, min(body.make - copies.count, whole.contains(id) ? 1 : 2)) { add(Node(piece: id, copy: -k), body.title) }
+            for copy in copies { add(Node(piece: id, copy: copy), called(body, copy)) }
+            let rest = body.make - copies.count
+            guard rest > 0 else { continue }
+            let others: String = if copies.isEmpty {
+                body.title
+            } else if rest == 1, let left = (1 ... body.make).first(where: { !copies.contains($0) }) {
+                called(body, left)
+            } else {
+                "\(rest) of \(body.title)"
+            }
+            for k in 0 ..< min(rest, whole.contains(id) ? 1 : 2) { add(Node(piece: id, copy: -k), others) }
         }
         var group = Dictionary(uniqueKeysWithValues: nodes.map { ($0, $0) })
         func root(_ node: Node) -> Node {
@@ -400,13 +459,16 @@ public enum Joins {
             guard let first = held.first else { continue }
             for node in held.dropFirst() { group[root(node)] = root(first) }
         }
-        var order: [Node] = [], groups: [Node: Int] = [:]
+        var order: [Node] = [], groups: [Node: [String]] = [:]
         for node in nodes {
             let r = root(node)
             if groups[r] == nil { order.append(r) }
-            groups[r, default: 0] += 1
+            groups[r, default: []].append(node.piece)
         }
-        guard order.count > 1, let size = groups.values.max(), let most = order.first(where: { groups[$0] == size }) else { return [] }
+        guard order.count > 1, let size = groups.values.map(\.count).max(),
+              let most = order.first(where: { groups[$0]?.count == size }) else { return [] }
+        // A pair of slippers is two alike, and nothing joins one to the other.
+        if size > 1, Set(groups.values.map { $0.sorted() }).count == 1 { return [] }
         var out: [String] = []
         for node in nodes where root(node) != most {
             if let title = titles[node], !out.contains(title) { out.append(title) }
@@ -417,7 +479,7 @@ public enum Joins {
     private static func pages(_ steps: [AssemblyStep]) -> String {
         let pages = Set(steps.flatMap(\.pages)).sorted()
         guard let first = pages.first, let last = pages.last else { return "" }
-        let named = if pages.count == 1 { "page \(first)" } else if last - first == pages.count - 1 { "pages \(first) to \(last)" } else { "pages \(list(pages.map(String.init)))" }
+        let named = if pages.count == 1 { "page \(first)" } else if first > 0, last - first == pages.count - 1 { "pages \(first) to \(last)" } else { "pages \(list(pages.map(String.init)))" }
         return " The pattern shows it on \(named)."
     }
 
@@ -425,7 +487,7 @@ public enum Joins {
     /// that is one piece.
     static func check(steps: [AssemblyStep], pieces: [(id: String, body: JoinBody)]) -> Report {
         let several = pieces.count > 1 || pieces.contains { $0.body.make > 1 }
-        guard !steps.isEmpty || several else { return Report() }
+        guard several || steps.contains(where: { !($0.joins ?? []).isEmpty }) else { return Report() }
         let bodies = Dictionary(pieces.map { ($0.id, $0.body) }, uniquingKeysWith: { first, _ in first })
         var findings: [Found] = [], notes: [Unchecked] = []
         func note(_ code: String, _ message: String) {
@@ -434,7 +496,11 @@ public enum Joins {
         }
         let silent = steps.filter { $0.joins == nil }
         if steps.isEmpty {
-            findings.append(Found(code: "join.none", message: "This pattern has several pieces and doesn't say how they go together.", step: nil, join: nil))
+            var message = "This pattern has several pieces and doesn't say how they go together."
+            if pieces.count == 1, let only = pieces.first?.body {
+                message = "This pattern makes \(only.title) \(only.make) times and doesn't say whether they are joined."
+            }
+            findings.append(Found(code: "join.none", message: message, step: nil, join: nil))
         }
         if !silent.isEmpty || steps.isEmpty {
             let what = silent.count < steps.count ? "Some steps don't say what they join, so those seams weren't checked."
@@ -459,7 +525,9 @@ public enum Joins {
                 }
             }
         }
-        if !steps.isEmpty, silent.isEmpty, !refused, several {
+        if !steps.isEmpty, silent.isEmpty, refused, several {
+            note("join.apart", "Nothing looked for a loose piece, because a join names something that isn't there.")
+        } else if !steps.isEmpty, silent.isEmpty, several {
             let joins = steps.flatMap { $0.joins ?? [] }
             if joins.isEmpty {
                 findings.append(Found(code: "join.apart", message: "Every step says that it joins no crochet, so nothing holds the pieces together.", step: nil, join: nil))

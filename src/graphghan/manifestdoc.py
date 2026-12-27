@@ -32,7 +32,7 @@ def pieces(doc: dict) -> list[dict]:
         ]
     out = []
     for p in doc["pieces"]:
-        make = 1 if p.get("make") is None else p["make"]
+        make = 1 if p.get("make") is None else int(p["make"])
         q = {"id": p["id"], "title": p["title"], "make": make, "pages": p.get("pages") or []}
         if "chart" in p:
             q["chart"] = p["chart"]

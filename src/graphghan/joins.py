@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
-from .chartdoc import cell_kind, no_stitch_code, parse_runs, size_derives
+from .chartdoc import UnsupportedTechnique, cell_kind, no_stitch_code, parse_runs, sequence, size_derives
 from .findings import Finding
 
 ROW_EDGES = ("left", "right")
@@ -26,6 +26,8 @@ FITS = ("eased", "adjusted")
 JOIN_CODES = ("join.apart", "join.count", "join.length", "join.none", "join.place")
 # How much longer one edge may be before a seam by length is worth a second look.
 LONGER = 1.15
+# So that 23 rows against 20 is 15% to every reader, however its floating point rounds.
+SLACK = 1 + 1e-9
 CM = {"cm": 1.0, "in": 2.54}
 WORKED_IN_ROWS = ("rows", "tunisian")
 ROUND_RE = re.compile(r"\s*(?:rounds?|rnds?)\b", re.IGNORECASE)
@@ -52,6 +54,13 @@ class Body:
         if self.why is not None:
             return None
         return len(self.spans) if self.spans is not None else self.entries[-1][1]
+
+    @property
+    def stated_rows(self) -> int | None:
+        """How many rows it surely has: all of them, or as far as an open-ended piece's last entry starts."""
+        if self.why is not None or self.spans is not None:
+            return self.rows
+        return self.rows or self.entries[-1][0]
 
     def stitches(self, row: int) -> int | None:
         if self.why is not None:
@@ -94,11 +103,27 @@ def gauge_size(gauge) -> tuple[tuple[float, float], str]:
     return (side / gauge["stitches"], side / gauge["rows"]), over["unit"]
 
 
+def _upwards(doc: dict) -> bool | None:
+    """Whether row 1 is the grid's last row. The passes say so where a chart lists them. None when they
+    don't work the rows one after another."""
+    try:
+        worked = list(dict.fromkeys(p.get("grid_row") for p in sequence(doc)))
+    except UnsupportedTechnique:
+        return None
+    down = list(range(len(doc["rows"])))
+    if worked == down[::-1]:  # a chart of one row is both
+        return True
+    return False if worked == down else None
+
+
 def chart_body(piece: dict, doc: dict) -> Body:
     """A chart piece, from a document nothing refuses."""
     title, make = piece["title"], piece["make"]
     if doc["technique"].get("type") not in WORKED_IN_ROWS or cell_kind(doc) != "stitch":
         return Body(title, make, why=NOT_ROWS)
+    upwards = _upwards(doc)
+    if upwards is None:
+        return Body(title, make, why=NO_ORDER)
     ns, spans = no_stitch_code(doc), []
     for text in doc["rows"]:
         x, worked = 0, []
@@ -107,10 +132,15 @@ def chart_body(piece: dict, doc: dict) -> Body:
                 worked += [x, x + n]
             x += n
         spans.append((worked[0], worked[-1]))
-    if doc["technique"].get("start", "bottom") == "bottom":
+    if upwards:
         spans.reverse()
     size, unit = gauge_size(doc["gauge"]) if size_derives(doc) else (None, "cm")
     return Body(title, make, spans=tuple(spans), stitch=size, unit=unit)
+
+
+def _int(n) -> int | None:
+    """7.0 is a whole number in JSON, and no index in Python."""
+    return None if n is None else int(n)
 
 
 def written_body(piece: dict, doc: dict) -> Body:
@@ -121,11 +151,12 @@ def written_body(piece: dict, doc: dict) -> Body:
     gauge = doc.get("gauge")
     counts_stitches = gauge is not None and (gauge.get("unit") or "stitches") == "stitches"
     size, unit = gauge_size(gauge) if counts_stitches else (None, "cm")
-    entries = tuple((e["from"], e.get("to"), e.get("count")) for e in doc["rows"])
+    entries = tuple((int(e["from"]), _int(e.get("to")), _int(e.get("count"))) for e in doc["rows"])
     return Body(title, make, entries=entries, stitch=size, unit=unit)
 
 
 NOT_ROWS = "isn't worked in rows of stitches"
+NO_ORDER = "doesn't work its rows one after another"
 NOT_READ = "couldn't be read"
 
 
@@ -144,10 +175,15 @@ def _list(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+WHOLE = ("from", "to", "from_stitch", "to_stitch", "copy")
+
+
 def _joins(steps: list[dict]) -> Iterator[tuple[int, int, dict]]:
+    """Every join and where it stands, its numbers as whole numbers."""
     for i, step in enumerate(steps):
         for j, join in enumerate(step.get("joins") or []):
-            yield i, j, join
+            sides = {k: [s | {n: _int(s.get(n)) for n in WHOLE} for s in join[k]] for k in ("a", "b")}
+            yield i, j, join | sides
 
 
 def _wrong(join: dict, make: Mapping[str, int]) -> str | None:
@@ -208,10 +244,10 @@ def _place(s: dict, body: Body) -> tuple[str | None, str | None]:
         row = 1 if s["edge"] == "first" else rows
         named = [(max(ends), row)] if ends else []
     else:
-        if ends and rows is None:
+        if ends and max(ends) > (body.stated_rows or 0) and rows is None:
             why = body.why or "has no last row"
             return None, f"{title} {why}, so row {max(ends)} wasn't looked for"
-        if ends and max(ends) > rows:
+        if ends and rows is not None and max(ends) > rows:
             return f"it names row {max(ends)}, but {title} has {rows} row{'' if rows == 1 else 's'}", None
         slant = ((s.get("from_stitch"), s.get("from") or 1), (s.get("to_stitch"), s.get("to") or rows))
         named = [(n, row) for n, row in slant if n is not None]
@@ -232,11 +268,14 @@ def _reach(s: dict, body: Body) -> tuple[int, int]:
         raise _Unknown(f"{body.title} {body.why}")
     if s["edge"] == "face":
         raise _Unknown(f"it is sewn to the face of {body.title}")
-    if body.rows is None:
+    most = body.rows
+    if (
+        most is None
+        and s["edge"] != "first"
+        and not (s["edge"] in ROW_EDGES and s.get("to") is not None and s["to"] <= body.stated_rows)
+    ):
         raise _Unknown(f"{body.title} has no last row")
-    if s["edge"] in ROW_EDGES:
-        most = body.rows
-    else:
+    if s["edge"] not in ROW_EDGES:
         row = 1 if s["edge"] == "first" else body.rows
         most = body.stitches(row)
         if most is None:
@@ -280,8 +319,12 @@ def side_length(side: list[dict], bodies: Mapping[str, Body]) -> float:
     return total
 
 
-def _names(side: list[dict], bodies: Mapping[str, Body]) -> str:
-    return _list(list(dict.fromkeys(bodies[s["piece"]].title for s in side)))
+def _called(body: Body, copy: int | None) -> str:
+    return body.title if copy is None or body.make == 1 else f"{body.title} {copy}"
+
+
+def _names(side: list[dict], bodies: Mapping[str, Body]) -> list[str]:
+    return list(dict.fromkeys(_called(bodies[s["piece"]], s.get("copy")) for s in side))
 
 
 def _compare(join: dict, bodies: Mapping[str, Body]) -> Finding | NotCompared | None:
@@ -303,17 +346,20 @@ def _compare(join: dict, bodies: Mapping[str, Body]) -> Finding | NotCompared | 
             one, other = _count(join["a"], bodies), _count(join["b"], bodies)
             if one == other:
                 return None
-            message = f"it is joined stitch for stitch, but {a} has {one} there and {b} has {other}."
+            has, have = ("has" if len(names) == 1 else "have" for names in (a, b))
+            message = f"it is joined stitch for stitch, but {_list(a)} {has} {one} there and {_list(b)} {have} {other}."
             return Finding(code, message, "ask")
         one, other = side_length(join["a"], bodies), side_length(join["b"], bodies)
     except _Unknown as why:
         what = "stitches weren't counted" if match == "stitch" else "lengths weren't compared"
         return NotCompared(code, f"the {what}, because {why}.")
-    if max(one, other) <= min(one, other) * LONGER:
+    if max(one, other) <= min(one, other) * LONGER * SLACK:
         return None
     unit = bodies[join["a"][0]["piece"]].unit
     said = [f"{x / CM[unit]:.1f}".removesuffix(".0") for x in (one, other)]
-    message = f"the edge on {a} is about {said[0]} {unit}, but on {b} it is about {said[1]} {unit}."
+    message = (
+        f"the edge on {_list(a)} is about {said[0]} {unit}, but on {_list(b)} it is about {said[1]} {unit}."
+    )
     return Finding(code, message, "warn", "likely")
 
 
@@ -336,9 +382,15 @@ def _loose(steps: list[dict], bodies: Mapping[str, Body]) -> list[str]:
     for piece, body in bodies.items():
         rest = body.make - len(named[piece])
         for copy in sorted(named[piece]):
-            nodes[piece, copy] = f"{body.title} {copy}" if body.make > 1 else body.title
+            nodes[piece, copy] = _called(body, copy)
+        others = body.title
+        if named[piece] and rest == 1:
+            left = next(n for n in range(1, body.make + 1) if n not in named[piece])
+            others = _called(body, left)
+        elif named[piece]:
+            others = f"{rest} of {body.title}"
         for k in range(min(rest, 1 if piece in whole else 2)):
-            nodes[piece, -k] = body.title
+            nodes[piece, -k] = others
     of_piece: dict[str, list] = {p: [n for n in nodes if n[0] == p] for p in bodies}
     group = {n: n for n in nodes}
 
@@ -355,14 +407,16 @@ def _loose(steps: list[dict], bodies: Mapping[str, Body]) -> list[str]:
     groups: dict[tuple[str, int], list] = {}
     for n in nodes:
         groups.setdefault(root(n), []).append(n)
-    if len(groups) < 2:
+    # A pair of slippers is two alike, and nothing joins one to the other.
+    alike = {tuple(sorted(piece for piece, _ in group)) for group in groups.values()}
+    if len(groups) < 2 or (len(alike) == 1 and len(next(iter(alike))) > 1):
         return []
     most = max(groups.values(), key=len)  # the first of them when several are as large
     return list(dict.fromkeys(nodes[n] for n in nodes if n not in most))
 
 
 def _pages(steps: list[dict]) -> str:
-    pages = sorted({n for step in steps for n in step.get("pages") or []})
+    pages = sorted({int(n) for step in steps for n in step.get("pages") or []})
     if not pages:
         return ""
     if len(pages) == 1:
@@ -378,13 +432,18 @@ def check(steps: list[dict], bodies: Mapping[str, Body]) -> tuple[list[Finding],
     """Everything about how these pieces go together, for a manifest nothing refuses. `bodies` has every
     piece, by its id and in the pattern's order. Nothing at all for a pattern that is one piece."""
     copies = sum(b.make for b in bodies.values())
-    if not steps and copies < 2:
+    if copies < 2 and not any(step.get("joins") for step in steps):
         return [], []
     out: list[Finding] = []
     notes: list[NotCompared] = []
     silent = [step for step in steps if step.get("joins") is None]
     if not steps:
         message = "This pattern has several pieces and doesn't say how they go together."
+        if len(bodies) == 1:
+            (only,) = bodies.values()
+            message = (
+                f"This pattern makes {only.title} {only.make} times and doesn't say whether they are joined."
+            )
         out.append(Finding("join.none", message, "info"))
     if silent or not steps:
         what = "How the pieces go together wasn't checked."
@@ -408,7 +467,10 @@ def check(steps: list[dict], bodies: Mapping[str, Body]) -> tuple[list[Finding],
             out.append(Finding(found.code, message, found.severity, found.certainty, where))
         elif found is not None:
             notes.append(NotCompared(found.code, f"{_name(steps, i)}: {found.message}"))
-    if steps and not silent and not refused and copies > 1:
+    if steps and not silent and refused and copies > 1:
+        message = "Nothing looked for a loose piece, because a join names something that isn't there."
+        notes.append(NotCompared("join.apart", message))
+    elif steps and not silent and copies > 1:
         if not any(True for _ in _joins(steps)):
             message = "Every step says that it joins no crochet, so nothing holds the pieces together."
             out.append(Finding("join.apart", message, "warn", "likely"))

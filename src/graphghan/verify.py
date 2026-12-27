@@ -269,12 +269,13 @@ def verify_rows(doc: dict) -> Report:
 
 def _bodies(manifest: dict, documents: Mapping[str, object], reports) -> dict[str, joins.Body]:
     """Each piece as a join sees it. One whose file is missing or refused has nothing to measure."""
-    good = {path for path, report in reports if not report.refused}
+    good = {path: report.id for path, report in reports if not report.refused}
     charts = {entry["id"]: entry["path"] for entry in manifest["charts"]}
     out = {}
     for piece in manifestdoc.pieces(manifest):
         path = piece.get("rows") or charts.get(piece.get("chart"))
-        if path not in good:
+        stated = piece.get("rows_id") if piece.get("rows") else piece.get("chart")
+        if path not in good or good[path] != stated:  # another file's rows are not this piece's
             out[piece["id"]] = joins.unread_body(piece)
         elif piece.get("rows"):
             out[piece["id"]] = joins.written_body(piece, documents[path])
@@ -319,6 +320,9 @@ def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternRe
         joined, unjoined = joins.check(manifest.get("assembly") or [], _bodies(manifest, documents, reports))
         findings += joined
         not_checked += [NotChecked(n.code, n.message) for n in unjoined]
+    elif manifest.get("assembly") or manifest.get("pieces"):
+        message = "How the pieces go together wasn't checked: another problem comes first."
+        not_checked.append(NotChecked("join.seams", message))
     return PatternReport(
         _string(manifest.get("id")), tuple(findings), tuple(reports), PATTERN_CODES, tuple(not_checked)
     )

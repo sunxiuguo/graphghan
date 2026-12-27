@@ -74,18 +74,23 @@ struct AssemblyStepRow: View {
 }
 
 /// Under the assembly steps: what is wrong or likely wrong with how the pieces join, then the line that
-/// says the seams weren't checked and which pages show them (#271).
+/// says the seams weren't checked and which pages show them (#271). A pattern that says nothing about its
+/// assembly has only that line, because `join.none` says the same.
 struct JoinNotes: View {
     let report: Joins.Report
 
-    nonisolated static func isEmpty(_ report: Joins.Report) -> Bool { report.findings.isEmpty && report.seams == nil }
+    nonisolated static func isEmpty(_ report: Joins.Report) -> Bool { report.seams == nil && lines(report).isEmpty }
+    nonisolated static func lines(_ report: Joins.Report) -> [String] {
+        report.findings.filter { $0.code != "join.none" }.map(\.message)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !report.findings.isEmpty {
+            if !Self.lines(report).isEmpty {
                 Text("Worth checking").font(Font.Heather.body.weight(.semibold)).foregroundStyle(Color.ink)
-                let lines = PatternDetailContent.worthCheckingLines(report.findings.map(\.message))
-                ForEach(lines.shown, id: \.self) { line in
+                    .accessibilityAddTraits(.isHeader)
+                let lines = PatternDetailContent.worthCheckingLines(Self.lines(report))
+                ForEach(Array(lines.shown.enumerated()), id: \.offset) { _, line in
                     Text("• \(line)").font(Font.Heather.body).foregroundStyle(Color.ink)
                 }
                 if let more = lines.more { Text(more).font(Font.Heather.body).foregroundStyle(Color.ink2) }
@@ -93,7 +98,6 @@ struct JoinNotes: View {
             if let seams = report.seams { Text(seams).font(Font.Heather.caption).foregroundStyle(Color.ink2) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }
 

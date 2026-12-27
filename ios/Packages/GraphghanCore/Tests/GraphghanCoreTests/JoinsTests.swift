@@ -51,6 +51,7 @@ struct JoinsTests {
         let `where`: [Int]?
         let pages: String?
         let loose: [String]?
+        let says: String?
         let lengths: [Double]?
         var testDescription: String { name }
         var bodies: [(id: String, body: JoinBody)] { pieces.map { ($0.id, $0.body) } }
@@ -74,6 +75,7 @@ struct JoinsTests {
         }
         if let pages = c.pages { #expect(report.seams?.contains(pages) == true) }
         for title in c.loose ?? [] { #expect(report.findings.last?.message.contains(title) == true) }
+        if let says = c.says { #expect(report.findings.first?.message.contains(says) == true) }
         if let lengths = c.lengths, let join = c.assembly.first?.joins?.first {
             let bodies = Dictionary(uniqueKeysWithValues: c.bodies.map { ($0.id, $0.body) })
             let a = try Joins.length(join.a, bodies), b = try Joins.length(join.b, bodies)
@@ -88,11 +90,55 @@ struct JoinsTests {
         try JSONDecoder().decode(PatternManifest.self, from: Fixtures.pieces("pattern.json"))
     }
 
+    static func panel() throws -> Chart { try Chart.load(Fixtures.pieces("charts/final-sc/chart.json")) }
+
+    /// The panel with its working order written out, one pass to each grid row in this order. Its id is no
+    /// longer right, which is not what is being asked.
+    static func panel(passes order: [Int]) throws -> JoinBody {
+        let sequence = try WorkSequence(chart: panel())
+        var json = try #require(JSONSerialization.jsonObject(with: Fixtures.pieces("charts/final-sc/chart.json")) as? [String: Any])
+        var technique = try #require(json["technique"] as? [String: Any])
+        technique["start"] = nil
+        json["technique"] = technique
+        json["passes"] = try order.map { y in
+            let pass = try #require(sequence.passes.first { $0.gridRow == y })
+            return ["label": pass.label, "direction": pass.direction?.rawValue ?? "rtl", "grid_row": y,
+                    "runs": pass.runs.map { ["code": $0.code, "count": $0.count, "x0": $0.x0 ?? 0] as [String: Any] }] as [String: Any]
+        }
+        let document = try ChartDocument.decode(JSONSerialization.data(withJSONObject: json))
+        return JoinBody(title: "Panel", chart: try Chart.unchecked(document: document))
+    }
+
+    /// `start` only matters to a chart that leaves its order to be worked out.
+    @Test func thePassesSayWhichRowIsTheFirst() throws {
+        let down = try Self.panel(passes: [0, 1, 2, 3, 4]), up = try Self.panel(passes: [4, 3, 2, 1, 0])
+        #expect((1 ... 5).map { down.stitches(row: $0) } == [3, 6, 7, 5, 3])
+        #expect((1 ... 5).map { up.stitches(row: $0) } == [3, 5, 7, 6, 3])
+        #expect(try Self.panel(passes: [2, 1, 0, 3, 4]).why == JoinBody.noOrder)
+    }
+
+    /// A schema 1 pattern is one piece, its default chart, and can still be folded and sewn to itself.
+    @Test func aManifestWithoutPiecesMeasuresItsChart() throws {
+        var json = try #require(JSONSerialization.jsonObject(with: Fixtures.pieces("pattern.json")) as? [String: Any])
+        json["schema"] = 1
+        json["pieces"] = nil
+        let side: [String: Any] = ["piece": "chart", "edge": "left", "from": 1, "to": 9]
+        let step: [String: Any] = ["title": "Fold it", "joins": [["a": [side], "b": [side]]]]
+        json["assembly"] = [step]
+        let manifest = try JSONDecoder().decode(PatternManifest.self, from: JSONSerialization.data(withJSONObject: json))
+        let chart = try Self.panel()
+        let report = Joins.check(manifest: manifest, charts: [chart.id: chart], rows: [:])
+        #expect(report.findings.map(\.code) == ["join.place"])
+    }
+
+    @Test func pagesNobodyChecksDoNoHarm() throws {
+        let steps = try JSONDecoder().decode([AssemblyStep].self, from: Data(#"[{"title": "Sew", "pages": [-5, 9223372036854775807]}]"#.utf8))
+        let body = JoinBody(title: "Motif", make: 2, shape: .unknown(why: JoinBody.notRead))
+        #expect(Joins.check(steps: steps, pieces: [("motif", body)]).seams?.contains("-5 and") == true)
+    }
+
     @Test func rowOneIsTheFirstRowWorked() throws {
-        let piece = try #require(Self.manifest().pieces?.first)
-        let data = try Fixtures.pieces("charts/final-sc/chart.json")
-        let chart = try Chart.load(data)
-        let body = JoinBody(piece: piece, chart: chart)
+        let body = JoinBody(title: "Panel", chart: try Self.panel())
         #expect((1 ... 5).map { body.stitches(row: $0) } == [3, 5, 7, 6, 3])
         #expect(body.rows == 5)
         #expect(body.size != nil)
