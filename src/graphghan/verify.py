@@ -23,12 +23,16 @@ CHART_CODES = (
     "form.gauge",
     "form.id",
     "form.layers",
+    "form.limits",
     "form.no-stitch",
     "form.palette",
     "form.passes",
     "form.rows",
+    "form.schema",
+    "form.size",
     "form.stats",
     "form.technique",
+    "form.unreadable",
     "form.written",
     "odd.palette",
     "work.foundation",
@@ -93,11 +97,14 @@ def _not_checked(doc: dict) -> list[NotChecked]:
 
 
 def verify_chart(doc: dict) -> Report:
+    findings = tuple(chart_findings(doc))
+    if not isinstance(doc, dict):
+        doc = {}
     chart = doc.get("chart")
     cid = chart.get("id") if isinstance(chart, dict) else None
     return Report(
         chart_id=cid if isinstance(cid, str) else None,
-        findings=tuple(chart_findings(doc)),
+        findings=findings,
         checked=CHART_CODES,
         not_checked=tuple(_not_checked(doc)),
     )

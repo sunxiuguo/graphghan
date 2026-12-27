@@ -161,7 +161,8 @@ palette entry may carry `"stitch": false`; its cells are the ground nobody works
   `single_stitch_runs`, and the manifest's `colors` and `stitches`. `stats.size_in` and the
   manifest `size` stay the bounding box. The foundation rule reads the stitches of pass 1 (the
   first explicit pass when the chart lists passes, else the grid row pass 1 works):
-  `chain ≥ stitches(pass 1) + first_stitch_in − 1`.
+  `chain ≥ stitches(pass 1) + first_stitch_in − 1`. It holds only where a cell is a stitch: a
+  corner-to-corner blanket starts `ch 6` whatever its width.
 - **`written`**, optional at either schema: an array of strings, one per pass in pass order, the
   pattern's own row instruction. Readers show it beside the pass; it is not in the chart id. Its
   length MUST equal the pass count.
@@ -258,6 +259,9 @@ run regardless of reading direction.
   of the values above. Readers MUST refuse any other value: `"Bottom"` read as "not bottom" works
   the chart upside down.
 - `passes`, when present, is a list and overrides derivation whatever `type` says.
+- `passes_per_row`, optional and only with `passes`: how many passes work each grid row, a JSON
+  integer of at least 1. Absent means 1. Tunisian states 2, a forward pass and a return pass over the
+  same stitches. Like the rest of `technique` it is in the chart id.
 
 ### Instructions, stats, ext
 
@@ -500,7 +504,10 @@ absent. Writers MUST NOT write one: the schema refuses it.
 A check gives a **finding**: a `code`, a `severity`, a `certainty`, where it is, and a sentence for a
 person. The codes are the contract between readers; the sentences are not, and may differ.
 
-- `severity` is `refuse` (do not write or open the document), `warn` or `info`.
+- `severity` is `refuse` (do not write or open the document), `ask`, `warn` or `info`. An `ask` is
+  proved wrong, but the document cannot say which side is the mistake: the chart has 5 stitches in a
+  row whose text ends `[9]`. Writers MUST NOT write a document with one, importers put it to the
+  maker, and readers open the document and show it.
 - `certainty` is `proved` or `likely`. Only a `proved` finding may refuse.
 
 `graphghan.verify.verify_chart` returns a report of every finding on a chart document, the codes it
@@ -515,7 +522,7 @@ checked, and a `not_checked` list saying what nobody looked at. `chartdoc.valida
 | `form.no-stitch` | refuse | more than one no-stitch colour, or one outside schema 3 |
 | `form.gauge` | refuse | a gauge number is not finite and above zero, or a unit is unknown |
 | `form.boundary` | refuse (Python) | `gauge.boundary` is malformed; the Swift reader reads it as absent |
-| `form.technique` | refuse | `technique` has no type, or an unknown `start`, `first_side` or `rs_direction` |
+| `form.technique` | refuse | `technique` has no type, an unknown `start`, `first_side` or `rs_direction`, or a `passes_per_row` that is no whole number or has no `passes` |
 | `form.passes` | refuse | `passes` is not a list |
 | `form.foundation` | refuse | a foundation number is not a whole number of at least 1 |
 | `form.cell-kind` | refuse | `chart.cell` is malformed or its kind unknown |
@@ -523,10 +530,11 @@ checked, and a `not_checked` list saying what nobody looked at. `chartdoc.valida
 | `form.stats` | refuse (Python) | `stats` counts stitches on a chart whose cell is not a stitch |
 | `form.written` | refuse | `written` is not one string per pass |
 | `form.id` | refuse | `chart.id` does not match the content |
-| `form.schema`, `form.size`, `form.limits` | refuse (Swift) | an unknown schema number, an empty grid, or more than 255 colours |
+| `form.unreadable` | refuse | the JSON is not a chart document: a part of it has the wrong type |
+| `form.schema`, `form.size`, `form.limits` | refuse | an unknown schema number, an empty grid, or more than 255 colours |
 | `work.row-empty` | refuse | a grid row has no stitches |
 | `work.row-gap` | refuse | a grid row has a no-stitch cell between stitches |
-| `work.foundation` | refuse | the foundation is too short for row 1 |
+| `work.foundation` | refuse | the foundation is too short for row 1, on a chart whose cell is a stitch |
 | `work.passes` | refuse | an explicit pass is malformed, off the grid, not the grid's colours (Python) or empty (Swift) |
 | `work.order` | info | the technique has no working order, so the chart is for looking at only |
 | `odd.palette` | warn | two codes differ only by case |

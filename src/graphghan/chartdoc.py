@@ -27,6 +27,10 @@ CHAIN_COLORS = ("next", "current")
 # not implement a kind still opens the chart and withholds the stitch-derived numbers (#44).
 CELL_KINDS = ("stitch", "block", "tile", "motif", "pair")
 
+# The chart schemas this reader knows, and the most colours a chart holds (the Swift reader keeps a
+# cell in one byte).
+SCHEMAS = (2, 3)
+MAX_COLORS = 255
 
 # What `gauge.stitches` and `gauge.rows` count, and the technique values a reader acts on. These
 # enums are closed: a value outside one is refused, never read as the default (#65, #263).
@@ -289,6 +293,20 @@ def _form_findings(doc: dict, refuse) -> None:
                 refuse(
                     "form.technique", f"technique.{key} {technique[key]!r} is not one of {allowed}", key=key
                 )
+        if "passes_per_row" in technique:
+            n = technique["passes_per_row"]
+            if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+                refuse(
+                    "form.technique",
+                    f"technique.passes_per_row {n!r} is not a whole number above zero",
+                    key="passes_per_row",
+                )
+            elif not isinstance(doc.get("passes"), list):
+                refuse(
+                    "form.technique",
+                    "technique.passes_per_row needs `passes`: a derived order works each row once",
+                    key="passes_per_row",
+                )
     passes = doc.get("passes")
     if passes is not None and not isinstance(passes, list):
         refuse("form.passes", f"passes is {type(passes).__name__}, not a list")
@@ -327,6 +345,25 @@ def _advice(doc: dict, out: list[Finding]) -> None:
         out.append(Finding("work.order", message, "info"))
 
 
+def passes_per_row(doc: dict) -> int:
+    """How many passes work each grid row: 1 unless the chart states another number, as Tunisian
+    does with 2. Only a chart that lists its `passes` may state one."""
+    technique = doc.get("technique")
+    n = technique.get("passes_per_row", 1) if isinstance(technique, dict) else 1
+    return n if isinstance(n, int) and not isinstance(n, bool) and n >= 1 else 1
+
+
+def _unreadable(doc) -> str | None:
+    """Why this JSON is no chart document at all: nothing past the first wrong type means anything."""
+    if not isinstance(doc, dict):
+        return f"the document is {type(doc).__name__}, not an object"
+    for key, wanted in (("chart", dict), ("palette", list), ("rows", list)):
+        if not isinstance(doc.get(key), wanted):
+            kind = "an object" if wanted is dict else "a list"
+            return f"{key} is {type(doc.get(key)).__name__}, not {kind}"
+    return None
+
+
 def validate_document(doc: dict) -> list[str]:
     """Why this document must not be written or opened, as sentences; empty when it may be."""
     return [f.message for f in chart_findings(doc) if f.severity == "refuse"]
@@ -340,7 +377,15 @@ def chart_findings(doc: dict) -> list[Finding]:
     def refuse(code: str, message: str, **where) -> None:
         out.append(Finding(code, message, where=where))
 
+    unreadable = _unreadable(doc)
+    if unreadable is not None:
+        refuse("form.unreadable", unreadable)
+        return out
+    if doc.get("schema") not in SCHEMAS:
+        refuse("form.schema", f"schema {doc.get('schema')!r} is not one of {SCHEMAS}")
     palette = doc.get("palette", [])
+    if len(palette) > MAX_COLORS:
+        refuse("form.limits", f"palette has {len(palette)} colours; a chart holds at most {MAX_COLORS}")
     codes = [p.get("code") if isinstance(p, dict) else None for p in palette]
     seen: set[str] = set()
     for i, p in enumerate(palette):
@@ -372,6 +417,8 @@ def chart_findings(doc: dict) -> list[Finding]:
     width = doc.get("chart", {}).get("width")
     height = doc.get("chart", {}).get("height")
     rows = doc.get("rows", [])
+    if any(isinstance(n, int) and n < 1 for n in (width, height)):
+        refuse("form.size", f"chart is {width} x {height}; a grid has at least one row and one column")
     if height != len(rows):
         refuse("form.rows", f"chart.height {height} does not match {len(rows)} rows")
     known = set(seen)
@@ -497,7 +544,8 @@ def chart_findings(doc: dict) -> list[Finding]:
                     f"gauge.boundary.color {boundary['color']!r} is not one of {CHAIN_COLORS}",
                 )
     foundation = doc.get("foundation")
-    if isinstance(foundation, dict) and isinstance(width, int):
+    # The chain is counted in stitches, so the rule holds only where a cell is one (#265).
+    if isinstance(foundation, dict) and isinstance(width, int) and cell_kind(doc) == "stitch":
         chain = _whole(foundation.get("chain"))
         into = foundation.get("first_stitch_in")
         into = 1 if into is None else _whole(into)

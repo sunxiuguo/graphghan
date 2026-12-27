@@ -18,6 +18,10 @@ EXPECTED = json.loads((FIX / "expected.json").read_text(encoding="utf-8"))
 GOOD = sorted(CHARTS.glob("*.chart.json")) + sorted((ROOT / "patterns").glob("*/dist/**/chart.json"))
 
 
+# Rules about the chart as a whole, which a JSON Schema has no way to count.
+SCHEMA_CANNOT_SAY = {"passes-grid-row-outside", "passes-per-row-without-passes"}
+
+
 def read(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
@@ -39,10 +43,56 @@ def test_fixtures_are_fresh(tmp_path):
 @pytest.mark.parametrize("name", sorted(EXPECTED["charts"]))
 def test_broken_chart_is_refused_without_the_schema(name):
     doc = read(FIX / f"{name}.chart.json")
-    # The rule is the schema's own, but for the one it cannot express.
-    assert Draft202012Validator(SCHEMA).is_valid(doc) == (name == "passes-grid-row-outside")
+    # The rule is the schema's own, but for the few it cannot express.
+    assert Draft202012Validator(SCHEMA).is_valid(doc) == (name in SCHEMA_CANNOT_SAY)
     assert refusals(doc) == {EXPECTED["charts"][name]}
     assert len(chartdoc.validate_document(doc)) == 1
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED["opens"]))
+def test_documents_that_open(name):
+    doc = read(FIX / f"{name}.chart.json")
+    assert Draft202012Validator(SCHEMA).is_valid(doc)
+    report = verify_chart(doc)
+    assert not report.refused
+    assert [f.code for f in report.findings] == EXPECTED["opens"][name]
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [[], "x", None, {}, {"chart": []}, {**minimal(), "rows": "2A"}, {**minimal(), "palette": {}}],
+    ids=["list", "string", "null", "empty", "chart-a-list", "rows-a-string", "palette-an-object"],
+)
+def test_json_that_is_no_chart_is_unreadable(doc):
+    assert refusals(doc) == {"form.unreadable"}
+
+
+def test_a_palette_holds_255_colours():
+    letters = [a + b for a in "ABCDEFGHIJKLMNOP" for b in "ABCDEFGHIJKLMNOP"]
+    for n, codes in ((255, set()), (256, {"form.limits"})):
+        doc = minimal()
+        doc["palette"] = [{"code": c, "name": c, "hex": "#000000"} for c in letters[:n]]
+        doc["rows"] = ["14AA"] * doc["chart"]["height"]
+        doc["chart"]["id"] = chartdoc.chart_id(letters[:n], doc["rows"], doc["technique"])
+        assert refusals(doc) == codes
+        assert Draft202012Validator(SCHEMA).is_valid(doc) == (not codes)
+
+
+def test_an_empty_grid_is_refused():
+    doc = minimal()
+    doc["rows"], doc["chart"]["height"] = [], 0
+    doc["chart"]["id"] = chartdoc.chart_id(["A", "B"], [], doc["technique"])
+    assert refusals(doc) == {"form.size"}
+
+
+def test_passes_per_row_is_a_json_integer():
+    """`2.0` hashes differently from `2` in Python and not in Swift, so neither accepts it."""
+    for value in (2.0, True, "2", None):
+        doc = minimal()
+        doc["passes"] = chartdoc.sequence(doc)
+        doc["technique"]["passes_per_row"] = value
+        doc["chart"]["id"] = chartdoc.chart_id(["A", "B"], doc["rows"], doc["technique"], doc["passes"])
+        assert refusals(doc) == {"form.technique"}
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED["refused"]))

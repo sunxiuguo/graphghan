@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from graphghan.chartdoc import chart_id
+from graphghan.chartdoc import chart_id, sequence
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parent / "chart-format" / "minimal-rows.chart.json"
@@ -30,6 +30,11 @@ def setter(*path_and_value):
         doc[key] = value
 
     return change
+
+
+def worked_out(doc) -> list[dict]:
+    """The chart's own working order, written out as explicit `passes`."""
+    return copy.deepcopy(sequence(doc))
 
 
 # name -> (the change, the code)
@@ -59,6 +64,26 @@ BROKEN = {
         "form.foundation",
     ),
     "palette-name-empty": (setter("palette", 1, "name", ""), "form.palette"),
+    "schema-unknown": (setter("schema", 99), "form.schema"),
+    "passes-per-row-zero": (
+        lambda doc: (setter("passes", worked_out(doc))(doc), setter("technique", "passes_per_row", 0)(doc)),
+        "form.technique",
+    ),
+    # Valid to the schema: only the chart as a whole says there is nothing to count.
+    "passes-per-row-without-passes": (setter("technique", "passes_per_row", 2), "form.technique"),
+}
+
+
+def tile_foundation(doc):
+    """A corner-to-corner blanket starts `ch 6` whatever its width: a cell is no stitch."""
+    doc["chart"]["cell"] = {"kind": "tile"}
+    doc["gauge"]["unit"] = "tiles"
+    doc["foundation"] = {"chain": 6, "first_stitch_in": 4}
+
+
+# name -> (the change, the codes of what the report says about it; none of them refuses)
+OPENS = {
+    "foundation-on-a-tile-chart": (tile_foundation, []),
 }
 
 REFUSED = {
@@ -73,12 +98,12 @@ REFUSED = {
 def broken_charts() -> dict[str, dict]:
     base = json.loads(BASE.read_text(encoding="utf-8"))
     out = {}
-    for name, (change, _) in BROKEN.items():
+    for name, (change, _) in {**BROKEN, **OPENS}.items():
         doc = copy.deepcopy(base)
         change(doc)
         passes = doc.get("passes") if isinstance(doc.get("passes"), list) else None
         codes = [p["code"] for p in doc["palette"]]
-        doc["chart"]["id"] = chart_id(codes, doc["rows"], doc["technique"], passes)
+        doc["chart"]["id"] = chart_id(codes, doc["rows"], doc["technique"], passes, doc["chart"].get("cell"))
         out[name] = doc
     return out
 
@@ -92,7 +117,11 @@ def main(out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, doc in broken_charts().items():
         (out_dir / f"{name}.chart.json").write_text(dump(doc), encoding="utf-8")
-    expected = {"charts": {name: code for name, (_, code) in BROKEN.items()}, "refused": REFUSED}
+    expected = {
+        "charts": {name: code for name, (_, code) in BROKEN.items()},
+        "opens": {name: codes for name, (_, codes) in OPENS.items()},
+        "refused": REFUSED,
+    }
     (out_dir / "expected.json").write_text(dump(expected), encoding="utf-8")
 
 

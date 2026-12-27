@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-SEVERITIES = ("refuse", "warn", "info")
+# `ask`: proved wrong, but the document cannot say which side is the mistake. A writer does not
+# write one, an importer puts it to the maker, and a reader opens the document and shows it.
+SEVERITIES = ("refuse", "ask", "warn", "info")
 CERTAINTIES = ("proved", "likely")
 
 
