@@ -31,7 +31,13 @@ printf '%s\n' "$OUT"
 if [ "$RC" -ne 0 ]; then echo "error: altool exited $RC" >&2; exit "$RC"; fi
 # Xcode 26's altool prints "ERROR: [altool...] Validation failed (409) ..." and "VERIFY FAILED with N
 # errors" while exiting 0; the ITMS- form is the older spelling. Case-insensitive so both survive.
-if grep -qiE 'ERROR ITMS-|error:|VERIFY FAILED|Validation failed' <<<"$OUT"; then
+# Xcode 27.3's altool also logs one ERROR line on an upload that worked: it looks for the state file of an
+# interrupted upload and finds none. That line alone is ignored, and only beside "UPLOAD SUCCEEDED".
+CHECKED="$OUT"
+if grep -q 'UPLOAD SUCCEEDED' <<<"$OUT"; then
+    CHECKED="$(grep -v "Failed to create URL for 'CDUploaderStateInfoResumeFilePath'" <<<"$OUT")"
+fi
+if grep -qiE 'ERROR ITMS-|error:|VERIFY FAILED|Validation failed' <<<"$CHECKED"; then
     echo "error: altool reported an error but exited 0 (known Xcode 26 behaviour); treating as FAILED." >&2
     echo "error: the build MAY still have been uploaded; check App Store Connect before re-running (a re-run consumes another build number)" >&2
     exit 1
