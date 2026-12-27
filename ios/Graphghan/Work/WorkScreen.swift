@@ -143,6 +143,7 @@ struct WorkScreen: View {
             }
         }
         .foregroundStyle(Color.ink)
+        .clearsWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }

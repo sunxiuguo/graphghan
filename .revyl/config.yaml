@@ -20,11 +20,13 @@ build:
                 # app, and a remote build without app_id is rejected before the
                 # runner ever reaches build_commands.
                 app_id: "967d62a9-5f96-4a09-af6e-2204601be5ac"
-                # Matches XCODE_VERSION in .github/workflows/ci.yml, so a cloud
-                # build compiles with the same Xcode CI already builds and tests
-                # with. Revyl's default image is newer; pinning keeps the two in
-                # step, and a bump belongs here and in that workflow together.
-                image: ios-macos-26-xcode-26.2
+                # Follows XCODE_VERSION in .github/workflows/ci.yml, so a cloud
+                # build compiles with the Xcode CI builds and tests with. One
+                # point release behind it today: 27.2 is the newest image Revyl
+                # lists (docs.revyl.com/remote-builds/toolchains), so move this
+                # to 27.3 when they have it. Pull requests are not affected;
+                # their artifact is built by ci.yml, not on this image.
+                image: ios-macos-26-xcode-27.2
                 # Headroom, not a measurement. The xcodebuild step below was
                 # measured at 25s with cold DerivedData on an M-series laptop;
                 # what is unmeasured is what a cold Revyl runner pays for the
