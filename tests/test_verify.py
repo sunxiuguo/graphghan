@@ -19,7 +19,16 @@ GOOD = sorted(CHARTS.glob("*.chart.json")) + sorted((ROOT / "patterns").glob("*/
 
 
 # Rules about the chart as a whole, which a JSON Schema has no way to count.
-SCHEMA_CANNOT_SAY = {"passes-grid-row-outside", "passes-per-row-without-passes"}
+SCHEMA_CANNOT_SAY = {
+    "passes-grid-row-outside",
+    "passes-per-row-without-passes",
+    "passes-one-missing",
+    "passes-empty",
+    "passes-part-of-a-row",
+    "passes-a-row-twice",
+    "passes-wrong-colour-unplaced",
+    "passes-second-half-unplaced",
+}
 
 
 def read(path):
@@ -46,7 +55,8 @@ def test_broken_chart_is_refused_without_the_schema(name):
     # The rule is the schema's own, but for the few it cannot express.
     assert Draft202012Validator(SCHEMA).is_valid(doc) == (name in SCHEMA_CANNOT_SAY)
     assert refusals(doc) == {EXPECTED["charts"][name]}
-    assert len(chartdoc.validate_document(doc)) == 1
+    if name != "passes-empty":  # which says so for every row
+        assert len(chartdoc.validate_document(doc)) == 1
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED["opens"]))
@@ -177,8 +187,50 @@ def test_the_report_says_what_was_not_checked():
     assert codes == {"src.compare", "out.gauge", "odd.shape"}
     shaped = {n.code for n in verify_chart(read(CHARTS / "shaped-basic.chart.json")).not_checked}
     assert {"self.written", "self.stats"} <= shaped
-    explicit = {n.code for n in verify_chart(read(CHARTS / "explicit-passes.chart.json")).not_checked}
-    assert "work.cover" in explicit
+
+
+@pytest.mark.parametrize(
+    ("path", "unchecked"),
+    [
+        (CHARTS / "explicit-passes.chart.json", False),
+        (CHARTS / "tunisian-passes.chart.json", False),
+        (FIX / "passes-without-x0.chart.json", False),
+        (FIX / "passes-without-grid-row.chart.json", True),
+        (FIX / "passes-without-direction.chart.json", True),
+        (FIX / "passes-not-a-list.chart.json", True),
+        (FIX / "passes-grid-row-outside.chart.json", True),
+        (FIX / "passes-one-missing.chart.json", False),
+    ],
+    ids=lambda v: v.name.split(".")[0] if isinstance(v, Path) else str(v),
+)
+def test_a_pass_that_cannot_be_placed_is_not_guessed_at(path, unchecked):
+    codes = {n.code for n in verify_chart(read(path)).not_checked}
+    assert ("work.cover" in codes) == unchecked
+
+
+def test_cover_says_which_row_and_what_is_wrong():
+    doc = read(FIX / "passes-part-of-a-row.chart.json")
+    (finding,) = verify_chart(doc).findings
+    assert finding.where == {"grid_row": 11}
+    assert "12 of its 14" in finding.message
+    doc = read(CHARTS / "tunisian-passes.chart.json")
+    del doc["passes"][1]
+    codes = [p["code"] for p in doc["palette"]]
+    doc["chart"]["id"] = chartdoc.chart_id(codes, doc["rows"], doc["technique"], doc["passes"])
+    (finding,) = verify_chart(doc).findings
+    assert (finding.code, finding.where) == ("work.cover", {"grid_row": 1})
+
+
+def test_a_shaped_row_starts_at_its_stitches_not_at_the_grids_edge():
+    doc = read(CHARTS / "shaped-basic.chart.json")
+    doc["passes"] = chartdoc.sequence(doc)
+    for p in doc["passes"]:
+        for r in p["runs"]:
+            del r["x0"]
+    codes = [p["code"] for p in doc["palette"]]
+    ns = chartdoc.no_stitch_code(doc)
+    doc["chart"]["id"] = chartdoc.chart_id(codes, doc["rows"], doc["technique"], doc["passes"], None, ns)
+    assert refusals(doc) == set()
 
 
 def test_the_report_is_json():

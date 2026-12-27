@@ -19,11 +19,21 @@
     "foundation-first-stitch-a-string": "form.foundation",
     "palette-name-empty": "form.palette",
     "schema-unknown": "form.schema",
+    "passes-one-missing": "work.cover",
+    "passes-empty": "work.cover",
+    "passes-part-of-a-row": "work.cover",
+    "passes-a-row-twice": "work.cover",
+    "passes-a-pass-with-no-runs": "work.passes",
+    "passes-wrong-colour-unplaced": "work.passes",
+    "passes-second-half-unplaced": "work.passes",
     "passes-per-row-zero": "form.technique",
     "passes-per-row-without-passes": "form.technique"
   },
   "opens": {
-    "foundation-on-a-tile-chart": []
+    "foundation-on-a-tile-chart": [],
+    "passes-without-x0": [],
+    "passes-without-grid-row": [],
+    "passes-without-direction": []
   },
   "refused": {
     "foundation-too-short": "work.foundation",

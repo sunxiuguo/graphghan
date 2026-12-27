@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .chartdoc import chart_findings
+from .chartdoc import chart_findings, passes_are_placed
 from .findings import Finding
 
 VERIFIER = "graphghan-verify/1"
@@ -35,6 +35,7 @@ CHART_CODES = (
     "form.unreadable",
     "form.written",
     "odd.palette",
+    "work.cover",
     "work.foundation",
     "work.order",
     "work.passes",
@@ -79,16 +80,17 @@ class Report:
         }
 
 
-def _not_checked(doc: dict) -> list[NotChecked]:
+def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
     out = [
         NotChecked("src.compare", "This looked at the chart alone, not at the pattern it came from."),
         NotChecked("out.gauge", "A file can't show the maker's own gauge, the drape or the yarn needed."),
         NotChecked("odd.shape", "Nothing looked for likely mistakes in the shape, the gauge or the chains."),
     ]
-    if isinstance(doc.get("passes"), list):
-        out.append(
-            NotChecked("work.cover", "The working order wasn't checked for working every stitch once.")
-        )
+    if doc.get("passes") is not None:
+        stopped = any(f.severity == "refuse" and f.code != "work.cover" for f in findings)
+        if stopped or not passes_are_placed(doc):
+            why = "another problem comes first" if stopped else "a pass doesn't say where it is"
+            out.append(NotChecked("work.cover", f"Nothing checked that every stitch is worked: {why}."))
     if doc.get("written"):
         out.append(NotChecked("self.written", "The written rows were counted, but their words weren't read."))
     if doc.get("stats"):
@@ -106,5 +108,5 @@ def verify_chart(doc: dict) -> Report:
         chart_id=cid if isinstance(cid, str) else None,
         findings=findings,
         checked=CHART_CODES,
-        not_checked=tuple(_not_checked(doc)),
+        not_checked=tuple(_not_checked(doc, findings)),
     )

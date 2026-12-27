@@ -37,6 +37,46 @@ def worked_out(doc) -> list[dict]:
     return copy.deepcopy(sequence(doc))
 
 
+def passes(change):
+    """The working order written out, then changed: `change` gets the list and returns the new one."""
+
+    def apply(doc):
+        doc["passes"] = change(worked_out(doc))
+
+    return apply
+
+
+def without(*keys, of=lambda p: p["runs"]):
+    """The passes with these keys left out of every run, or of whatever `of` picks."""
+
+    def change(listed):
+        for p in listed:
+            for holder in of(p):
+                for key in keys:
+                    holder.pop(key)
+        return listed
+
+    return passes(change)
+
+
+def second_half_unplaced(listed):
+    """Row 3 worked in two halves. The second starts mid-row and does not say so, which puts its
+    first run at the row's edge, over the wrong colour."""
+    first, second = copy.deepcopy(listed[2]), listed[2]  # right to left: 2A 10B 2A
+    first["runs"], second["runs"] = first["runs"][:1], [{"code": "B", "count": 10}, second["runs"][2]]
+    return listed[:2] + [first, second] + listed[3:]
+
+
+def wrong_colour_unplaced(listed):
+    listed[0]["runs"] = [{"code": "B", "count": 14}]  # row 1 is all A
+    return listed
+
+
+def part_of_a_row(listed):
+    listed[0]["runs"] = [{"code": "A", "count": 2, "x0": 12}]
+    return listed
+
+
 # name -> (the change, the code)
 BROKEN = {
     "gauge-zero-stitches": (setter("gauge", "stitches", 0), "form.gauge"),
@@ -65,6 +105,16 @@ BROKEN = {
     ),
     "palette-name-empty": (setter("palette", 1, "name", ""), "form.palette"),
     "schema-unknown": (setter("schema", 99), "form.schema"),
+    "passes-one-missing": (passes(lambda listed: listed[:-1]), "work.cover"),
+    "passes-empty": (passes(lambda listed: []), "work.cover"),
+    "passes-part-of-a-row": (passes(part_of_a_row), "work.cover"),
+    "passes-a-row-twice": (passes(lambda listed: listed + [listed[0]]), "work.cover"),
+    "passes-a-pass-with-no-runs": (
+        passes(lambda listed: listed + [{"label": "Finish off", "runs": []}]),
+        "work.passes",
+    ),
+    "passes-wrong-colour-unplaced": (passes(wrong_colour_unplaced), "work.passes"),
+    "passes-second-half-unplaced": (passes(second_half_unplaced), "work.passes"),
     "passes-per-row-zero": (
         lambda doc: (setter("passes", worked_out(doc))(doc), setter("technique", "passes_per_row", 0)(doc)),
         "form.technique",
@@ -84,6 +134,15 @@ def tile_foundation(doc):
 # name -> (the change, the codes of what the report says about it; none of them refuses)
 OPENS = {
     "foundation-on-a-tile-chart": (tile_foundation, []),
+    "passes-without-x0": (without("x0"), []),
+    "passes-without-grid-row": (without("grid_row", of=lambda p: [p]), []),
+    "passes-without-direction": (
+        lambda doc: (
+            without("x0")(doc),
+            [p.pop("direction") for p in doc["passes"]],
+        ),
+        [],
+    ),
 }
 
 REFUSED = {

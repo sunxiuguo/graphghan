@@ -345,6 +345,79 @@ def _advice(doc: dict, out: list[Finding]) -> None:
         out.append(Finding("work.order", message, "info"))
 
 
+def _cells(row) -> list[str]:
+    return [c for c, n in parse_runs(row) for _ in range(n)] if isinstance(row, str) else []
+
+
+def _index(v) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def run_columns(runs: list[dict], direction: str | None, row: list[str], ns: str | None) -> list[int | None]:
+    """The leftmost grid column of each run of a pass over `row`, its cells' codes.
+
+    A run says where it is with `x0`. One that does not starts where the run before it ended, and
+    the pass's first starts at the edge of the row's stitches its `direction` begins from. None
+    where that needs a direction the pass does not state."""
+    stitched = [x for x, c in enumerate(row) if c != ns]
+    out: list[int | None] = []
+    # The column the next run starts from: its right edge (exclusive) reading right to left.
+    at: int | None = None
+    if stitched:
+        at = {"rtl": stitched[-1] + 1, "ltr": stitched[0]}.get(direction)
+    for r in runs:
+        x0 = _index(r.get("x0"))
+        if x0 is None and at is not None:
+            x0 = at - r["count"] if direction == "rtl" else at
+        out.append(x0)
+        if x0 is not None and direction in ("rtl", "ltr"):
+            at = x0 if direction == "rtl" else x0 + r["count"]
+    return out
+
+
+def _worked(doc: dict) -> list[list[int]] | None:
+    """How many times the explicit passes work each cell, by grid row; None when a pass does not say
+    which row it works or where in it."""
+    rows = [_cells(s) for s in doc["rows"]]
+    ns = no_stitch_code(doc)
+    worked = [[0] * len(row) for row in rows]
+    for p in doc["passes"]:
+        gy = _index(p.get("grid_row"))
+        if gy is None:
+            return None
+        for r, x0 in zip(p["runs"], run_columns(p["runs"], p.get("direction"), rows[gy], ns), strict=True):
+            if x0 is None:
+                return None
+            for x in range(x0, x0 + r["count"]):
+                worked[gy][x] += 1
+    return worked
+
+
+def passes_are_placed(doc: dict) -> bool:
+    """Whether the explicit passes say enough to count how often each stitch is worked. Only for a
+    document `chart_findings` does not refuse for anything but that count."""
+    return _worked(doc) is not None
+
+
+def _cover(doc: dict, refuse) -> None:
+    """Every stitched cell is worked `passes_per_row` times, no more and no fewer (#265)."""
+    worked = _worked(doc)
+    if worked is None:
+        return
+    wanted = passes_per_row(doc)
+    ns = no_stitch_code(doc)
+    for y, row in enumerate(doc["rows"]):
+        times = [n for n, c in zip(worked[y], _cells(row), strict=True) if c != ns]
+        missed = sum(n < wanted for n in times)
+        extra = sum(n > wanted for n in times)
+        often = "once" if wanted == 1 else f"{wanted} times"
+        said = [f"miss {missed} of its {len(times)} stitches"] if missed else []
+        if extra:
+            said.append(f"work {extra} of its {len(times)} stitches more than {often}")
+        if said:
+            refuse("work.cover", f"the passes over grid row {y} {' and '.join(said)}", grid_row=y)
+
+
 def passes_per_row(doc: dict) -> int:
     """How many passes work each grid row: 1 unless the chart states another number, as Tunisian
     does with 2. Only a chart that lists its `passes` may state one."""
@@ -468,22 +541,25 @@ def chart_findings(doc: dict) -> list[Finding]:
                     )
     passes = doc.get("passes")
     if isinstance(passes, list):
-        cells = [[c for c, n in parse_runs(s) for _ in range(n)] if isinstance(s, str) else [] for s in rows]
+        cells = [_cells(s) for s in rows]
         for i, p in enumerate(passes):
             if not isinstance(p, dict):
                 refuse("work.passes", f"passes[{i}] is not an object", index=i)
                 continue
-            gy = p.get("grid_row")
-            if not isinstance(gy, int) or isinstance(gy, bool):
-                gy = None
             runs = p.get("runs")
             if not isinstance(runs, list):
                 refuse("work.passes", f"passes[{i}].runs is not a list", index=i)
                 continue
+            if not runs:
+                refuse("work.passes", f"passes[{i}].runs is empty", index=i)
+                continue
+            gy = _index(p.get("grid_row"))
             # A run with an `x0` reports this itself, below.
-            placed = any(isinstance(r, dict) and r.get("x0") is not None for r in runs)
-            if gy is not None and not 0 <= gy < len(rows) and not placed:
+            stated = any(isinstance(r, dict) and r.get("x0") is not None for r in runs)
+            outside = gy is not None and not 0 <= gy < len(rows)
+            if outside and not stated:
                 refuse("work.passes", f"passes[{i}].grid_row {gy} is outside the chart's rows", index=i)
+            workable = []
             for j, r in enumerate(runs):
                 if not isinstance(r, dict):
                     refuse("work.passes", f"passes[{i}].runs[{j}] is not an object", index=i)
@@ -508,17 +584,21 @@ def chart_findings(doc: dict) -> list[Finding]:
                         index=i,
                     )
                     continue
-                x0 = r.get("x0")
-                if not isinstance(x0, int) or isinstance(x0, bool):
-                    x0 = None
-                if gy is None or x0 is None:
+                workable.append((j, r))
+            if gy is None or (outside and not stated):
+                continue
+            row = [] if outside else cells[gy]
+            # With a malformed run in the pass, what follows it has no position: only what states one.
+            whole = len(workable) == len(runs)
+            columns = run_columns([r for _, r in workable], p.get("direction") if whole else None, row, ns)
+            for (j, r), x0 in zip(workable, columns, strict=True):
+                if x0 is None:
                     continue
                 # Bound against the row as parsed, not chart.width: a short row with an in-width
                 # pass must report "outside the grid" rather than IndexError on the cell check.
-                if not (0 <= gy < len(cells)) or x0 < 0 or x0 + count > len(cells[gy]):
+                if x0 < 0 or x0 + r["count"] > len(row):
                     refuse("work.passes", f"passes[{i}].runs[{j}] lies outside the grid", index=i)
-                    continue
-                if any(cells[gy][x] != r["code"] for x in range(x0, x0 + count)):
+                elif any(c != r["code"] for c in row[x0 : x0 + r["count"]]):
                     refuse(
                         "work.passes",
                         f"passes[{i}].runs[{j}] does not match the cells at grid_row {gy}, x0 {x0}",
@@ -593,5 +673,8 @@ def chart_findings(doc: dict) -> list[Finding]:
     if actual != expected:
         refuse("form.id", f"chart.id {actual!r} does not match content ({expected})")
     _form_findings(doc, refuse)
+    # Only over a document nothing above refused: counting stitches in a broken grid proves nothing.
+    if not out and isinstance(passes, list):
+        _cover(doc, refuse)
     _advice(doc, out)
     return out

@@ -244,7 +244,12 @@ Pass shape (explicit `passes` use the same keys; `side`, `direction`, `grid_row`
 ```
 
 `grid_row` is the 0-based row index into `rows` (top is 0); `x0` is the leftmost grid column of the
-run regardless of reading direction.
+run regardless of reading direction. A run without `x0` starts where the run before it ended, and the
+pass's first run at the edge of the row's stitches that `direction` begins from; a pass that begins
+anywhere else MUST state `x0`. Placed that way, every run has to lie over its own colour, and together
+the passes have to work every stitch exactly `technique.passes_per_row` times: readers MUST refuse a
+chart that misses or repeats one. When a pass has no `grid_row`, or needs its `direction` to place a run
+and has none, nothing is proved and a report lists `work.cover` as not checked.
 
 - `rows`: pass `k` uses grid row `height - k` when `start` is `bottom` (default), else `k - 1`.
   Sides alternate from `first_side` (default `RS`). RS passes read `rs_direction` (default
@@ -535,7 +540,8 @@ checked, and a `not_checked` list saying what nobody looked at. `chartdoc.valida
 | `work.row-empty` | refuse | a grid row has no stitches |
 | `work.row-gap` | refuse | a grid row has a no-stitch cell between stitches |
 | `work.foundation` | refuse | the foundation is too short for row 1, on a chart whose cell is a stitch |
-| `work.passes` | refuse | an explicit pass is malformed, off the grid, not the grid's colours (Python) or empty (Swift) |
+| `work.passes` | refuse | an explicit pass is malformed, off the grid, not the grid's colours, or empty |
+| `work.cover` | refuse | the explicit passes do not work every stitch exactly `passes_per_row` times |
 | `work.order` | info | the technique has no working order, so the chart is for looking at only |
 | `odd.palette` | warn | two codes differ only by case |
 

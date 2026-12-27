@@ -126,6 +126,20 @@ EXPLICIT_PASSES = [
     p("Row 2", "RS", "ltr", 1, [run("A", 4, 0)]),
 ]
 
+# Two passes over each row's stitches (docs/research/genres/tunisian.md): the forward pass picks the
+# loops up, the return pass works them off in the other direction, and the work never turns. Row 2's
+# return leaves `x0` out, so its runs sit where reading order puts them.
+TUNISIAN_ROWS = ["1A2B1A", "3A1B"]
+TUNISIAN_PASSES = [
+    p("Row 1 forward", "RS", "rtl", 1, [run("B", 1, 3), run("A", 3, 0)]),
+    p("Row 1 return", "RS", "ltr", 1, [run("A", 3, 0), run("B", 1, 3)]),
+    p("Row 2 forward", "RS", "rtl", 0, [run("A", 1, 3), run("B", 2, 1), run("A", 1, 0)]),
+    p("Row 2 return", "RS", "ltr", 0, [{"code": c, "count": n} for c, n in (("A", 1), ("B", 2), ("A", 1))]),
+]
+TUNISIAN_SEQ = TUNISIAN_PASSES[:3] + [
+    {**TUNISIAN_PASSES[3], "runs": [{**r, "x0": None} for r in TUNISIAN_PASSES[3]["runs"]]}
+]
+
 # The filet-blocks fixture: chart.cell = {"kind": "block"} (docs/research/genres/filet.md). A cell
 # here is a filet block (3 dc filled, or dc/ch/skip/dc open), not a stitch, so this pins that a
 # reader still opens, works and sequences the chart while every stitch-derived stat disappears.
@@ -753,6 +767,17 @@ def fixtures() -> dict[str, tuple[dict, dict | None]]:
                 EXPLICIT_PASSES,
             ),
             {"passes": EXPLICIT_PASSES},
+        ),
+        "tunisian-passes": (
+            chart(
+                "tunisian-passes",
+                "Tunisian passes",
+                [("A", "#000000"), ("B", "#ffffff")],
+                TUNISIAN_ROWS,
+                {"type": "tunisian", "passes_per_row": 2},
+                TUNISIAN_PASSES,
+            ),
+            {"passes": TUNISIAN_SEQ},
         ),
         "unknown-technique": (
             chart(

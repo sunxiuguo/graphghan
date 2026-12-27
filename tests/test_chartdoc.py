@@ -532,10 +532,8 @@ def test_explicit_passes_may_not_list_the_no_stitch_colour():
 def test_foundation_counts_explicit_pass_1_not_the_technique_derived_row():
     # grid_row 3 is "1N5A1N" (5 stitches); the bottom row a technique would derive is "2N3A2N"
     # (3 stitches) -- explicit passes must win, so the foundation check must use 5, not 3.
-    passes = [
-        {"label": "Row 1", "grid_row": 3, "runs": [{"code": "A", "count": 5, "x0": 1}]},
-        {"label": "Row 2", "grid_row": 4, "runs": [{"code": "A", "count": 3, "x0": 2}]},
-    ]
+    first, second, *rest = chartdoc.sequence(shaped())
+    passes = [second, first, *rest]
     short = shaped(technique={"type": "none"}, passes=passes, foundation={"chain": 5, "first_stitch_in": 2})
     problems = chartdoc.validate_document(short)
     assert any("foundation" in p for p in problems), problems
