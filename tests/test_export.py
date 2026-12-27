@@ -274,6 +274,16 @@ def test_written_rows_only_turn_kind_adds_a_chain():
     )
 
 
+def test_write_dist_refuses_a_chart_that_contradicts_itself(tmp_path, monkeypatch):
+    """Readers open one and ask; our own writer never makes one (#265)."""
+    meta = load_pattern(FIX)
+    gr.set_gauge("sc")
+    monkeypatch.setattr("graphghan.export.stats", lambda *a, **k: stats(*a, **k) | {"stitches": 1})
+    with pytest.raises(ValueError, match="says the chart has 1 stitches"):
+        write_dist(small(), meta, "sc", {}, tmp_path / "dist")
+    assert not (tmp_path / "dist").exists()
+
+
 def test_write_dist_written_rows_carry_the_chain(tmp_path):
     meta = _phase1_meta(tmp_path)
     gr.set_gauge("sc")

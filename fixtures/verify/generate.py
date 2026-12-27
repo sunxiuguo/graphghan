@@ -2,10 +2,10 @@
 
     uv run python fixtures/verify/generate.py
 
-Each `<name>.chart.json` is the minimal-rows conformance chart broken one way, with `chart.id`
-recomputed so nothing else is wrong. `expected.json` names the code every reader refuses it with,
-and the codes of the charts already in `../chart-format/refused/`. The expected codes are written
-by hand, not taken from graphghan.verify.
+Each `<name>.chart.json` is a conformance chart changed one way, with `chart.id` recomputed so nothing
+else is wrong. `expected.json` names the code every reader refuses it with, or for one that opens the
+codes of everything said about it, and the codes of the charts already in `../chart-format/refused/`.
+The expected codes are written by hand, not taken from graphghan.verify.
 """
 
 from __future__ import annotations
@@ -15,10 +15,13 @@ import json
 import sys
 from pathlib import Path
 
-from graphghan.chartdoc import chart_id, sequence
+from graphghan.chartdoc import chart_id, no_stitch_code, sequence
 
 HERE = Path(__file__).resolve().parent
-BASE = HERE.parent / "chart-format" / "minimal-rows.chart.json"
+CHARTS = HERE.parent / "chart-format"
+BASE = CHARTS / "minimal-rows.chart.json"
+# The one with `written` rows and `stats` to contradict: 3, 5, 7, 6 and 3 stitches, 22 A and 2 B.
+SHAPED = CHARTS / "shaped-basic.chart.json"
 
 
 def setter(*path_and_value):
@@ -145,6 +148,42 @@ OPENS = {
     ),
 }
 
+
+def rewrite(doc, change) -> None:
+    doc["written"] = [change(k, text) for k, text in enumerate(doc["written"], start=1)]
+
+
+# The same, from the shaped chart.
+SHAPED_OPENS = {
+    "written-blank": (setter("written", 2, "  "), ["self.text"]),
+    # The middle row keeps its number. Rows 2 and 4 also swap their totals, 6 for 5.
+    "written-reversed": (
+        lambda doc: doc["written"].reverse(),
+        ["self.row-number"] * 4 + ["self.count"] * 2,
+    ),
+    "written-total": (setter("written", 1, "R 2: ch 1, turn, 1 inc, 1 sc, 1 inc [9]"), ["self.count"]),
+    "written-total-with-the-chain": (
+        lambda doc: (
+            setter("written", 1, "R 2: ch 1, turn, 1 inc, 1 sc, 1 inc [6]")(doc),
+            setter("gauge", "boundary", {"kind": "turn", "chain": 1, "counts_as_stitch": True})(doc),
+        ),
+        [],
+    ),
+    "written-total-without-the-chain": (
+        setter("written", 1, "R 2: ch 1, turn, 1 inc, 1 sc, 1 inc [6]"),
+        ["self.count"],
+    ),
+    "written-from-row-58": (
+        lambda doc: rewrite(doc, lambda k, text: text.replace(f"R {k}:", f"R {57 + k}:")),
+        [],
+    ),
+    "written-without-totals": (lambda doc: rewrite(doc, lambda k, text: text[: text.rindex("[")]), []),
+    "stats-stitches": (setter("stats", "stitches", 1), ["self.stats"]),
+    "stats-counts": (setter("stats", "counts", {"A": 20, "B": 4}), ["self.stats"]),
+    "stats-size": (setter("stats", "size_in", [54, 46]), ["self.stats"]),
+    "stats-colour-changes": (setter("stats", "color_changes_per_row", "max", 9), ["self.stats"]),
+}
+
 REFUSED = {
     "foundation-too-short": "work.foundation",
     "gap-in-row": "work.row-gap",
@@ -154,17 +193,23 @@ REFUSED = {
 }
 
 
-def broken_charts() -> dict[str, dict]:
-    base = json.loads(BASE.read_text(encoding="utf-8"))
+def changed(base: Path, changes: dict) -> dict[str, dict]:
+    original = json.loads(base.read_text(encoding="utf-8"))
     out = {}
-    for name, (change, _) in {**BROKEN, **OPENS}.items():
-        doc = copy.deepcopy(base)
+    for name, (change, _) in changes.items():
+        doc = copy.deepcopy(original)
         change(doc)
-        passes = doc.get("passes") if isinstance(doc.get("passes"), list) else None
+        listed = doc.get("passes") if isinstance(doc.get("passes"), list) else None
         codes = [p["code"] for p in doc["palette"]]
-        doc["chart"]["id"] = chart_id(codes, doc["rows"], doc["technique"], passes, doc["chart"].get("cell"))
+        doc["chart"]["id"] = chart_id(
+            codes, doc["rows"], doc["technique"], listed, doc["chart"].get("cell"), no_stitch_code(doc)
+        )
         out[name] = doc
     return out
+
+
+def charts() -> dict[str, dict]:
+    return changed(BASE, {**BROKEN, **OPENS}) | changed(SHAPED, SHAPED_OPENS)
 
 
 def dump(obj) -> str:
@@ -174,11 +219,11 @@ def dump(obj) -> str:
 def main(out_dir: Path) -> None:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for name, doc in broken_charts().items():
+    for name, doc in charts().items():
         (out_dir / f"{name}.chart.json").write_text(dump(doc), encoding="utf-8")
     expected = {
         "charts": {name: code for name, (_, code) in BROKEN.items()},
-        "opens": {name: codes for name, (_, codes) in OPENS.items()},
+        "opens": {name: codes for name, (_, codes) in {**OPENS, **SHAPED_OPENS}.items()},
         "refused": REFUSED,
     }
     (out_dir / "expected.json").write_text(dump(expected), encoding="utf-8")

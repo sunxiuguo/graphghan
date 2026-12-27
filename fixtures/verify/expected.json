@@ -33,7 +33,39 @@
     "foundation-on-a-tile-chart": [],
     "passes-without-x0": [],
     "passes-without-grid-row": [],
-    "passes-without-direction": []
+    "passes-without-direction": [],
+    "written-blank": [
+      "self.text"
+    ],
+    "written-reversed": [
+      "self.row-number",
+      "self.row-number",
+      "self.row-number",
+      "self.row-number",
+      "self.count",
+      "self.count"
+    ],
+    "written-total": [
+      "self.count"
+    ],
+    "written-total-with-the-chain": [],
+    "written-total-without-the-chain": [
+      "self.count"
+    ],
+    "written-from-row-58": [],
+    "written-without-totals": [],
+    "stats-stitches": [
+      "self.stats"
+    ],
+    "stats-counts": [
+      "self.stats"
+    ],
+    "stats-size": [
+      "self.stats"
+    ],
+    "stats-colour-changes": [
+      "self.stats"
+    ]
   },
   "refused": {
     "foundation-too-short": "work.foundation",

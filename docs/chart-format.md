@@ -543,7 +543,22 @@ checked, and a `not_checked` list saying what nobody looked at. `chartdoc.valida
 | `work.passes` | refuse | an explicit pass is malformed, off the grid, not the grid's colours, or empty |
 | `work.cover` | refuse | the explicit passes do not work every stitch exactly `passes_per_row` times |
 | `work.order` | info | the technique has no working order, so the chart is for looking at only |
+| `self.text` | ask | a `written` entry, or a written-rows entry's `text`, is blank |
+| `self.row-number` | ask | the words for a row are labelled with another row's number |
+| `self.count` | ask | the total a row's words end with is not its pass's, or its entry's `count` |
+| `self.stats` | ask | `stats`, or a manifest's chart entry, is not what the grid gives |
 | `odd.palette` | warn | two codes differ only by case |
+
+How the `self.*` checks read a line of row text, so that both readers read it alike:
+
+- A row number counts only as a label with a colon: `Row 3 (RS):`, `R 57 [←]:`, `R 2 - R 26:`. It is
+  compared with the number in the pass's own `label`. A pattern may number its rows from anywhere: when
+  every label is off by the same amount, nothing is said.
+- A total closes the text, in brackets: `(189 sts)`, `[25]`, `(14 boxes)`. A bare number or a stitch
+  word is compared only where a cell is a stitch. When `gauge.boundary.counts_as_stitch` is true a
+  total one more or one less than the pass is no mistake.
+- A size or a mean is compared to within 0.15, because readers round a half differently. Yarn
+  estimates are not compared: no grid gives one.
 
 ## Conformance
 

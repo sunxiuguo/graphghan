@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .agreement import chart_asks, unread_totals
 from .chartdoc import chart_findings, passes_are_placed
 from .findings import Finding
 
@@ -35,6 +36,10 @@ CHART_CODES = (
     "form.unreadable",
     "form.written",
     "odd.palette",
+    "self.count",
+    "self.row-number",
+    "self.stats",
+    "self.text",
     "work.cover",
     "work.foundation",
     "work.order",
@@ -91,15 +96,26 @@ def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
         if stopped or not passes_are_placed(doc):
             why = "another problem comes first" if stopped else "a pass doesn't say where it is"
             out.append(NotChecked("work.cover", f"Nothing checked that every stitch is worked: {why}."))
-    if doc.get("written"):
-        out.append(NotChecked("self.written", "The written rows were counted, but their words weren't read."))
-    if doc.get("stats"):
-        out.append(NotChecked("self.stats", "The listed counts and size weren't compared with the chart."))
+    refused = any(f.severity == "refuse" for f in findings)
+    written = doc.get("written")
+    if written:
+        out.append(NotChecked("self.written", "The words of the written rows weren't read."))
+        silent = len(written) if refused else unread_totals(written)
+        if silent:
+            out.append(
+                NotChecked("self.count", f"{silent} of {len(written)} written rows had no total compared.")
+            )
+    if doc.get("stats") and refused:
+        out.append(
+            NotChecked("self.stats", "The listed counts and size weren't compared: a problem comes first.")
+        )
     return out
 
 
 def verify_chart(doc: dict) -> Report:
     findings = tuple(chart_findings(doc))
+    if not any(f.severity == "refuse" for f in findings):
+        findings += tuple(chart_asks(doc))
     if not isinstance(doc, dict):
         doc = {}
     chart = doc.get("chart")

@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import grid as gr
+from .agreement import chart_asks
 from .chartdoc import RUN_RE, TECHNIQUE_ROWS, cell_kind, chart_id, size_derives, validate_document
 
 SCHEMA = 2
@@ -258,8 +259,9 @@ def chart_json(a, meta, gauge_key, report, variant="final"):
 
 def write_dist(a, meta, gauge_key, report, out_dir, variant="final"):
     doc = chart_json(a, meta, gauge_key, report, variant)
-    problems = validate_document(doc)
-    if problems:  # never write a chart no reader would accept
+    # Never write a chart no reader would accept, nor one that contradicts itself.
+    problems = validate_document(doc) or [f.message for f in chart_asks(doc)]
+    if problems:
         raise ValueError("chart failed validation: " + "; ".join(problems))
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

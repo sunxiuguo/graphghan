@@ -138,8 +138,9 @@ def test_only_a_proved_finding_may_refuse():
 
 
 def test_every_code_a_check_uses_is_listed():
-    source = (ROOT / "src" / "graphghan" / "chartdoc.py").read_text(encoding="utf-8")
-    prefixes = ("form.", "work.", "odd.")
+    modules = ("chartdoc.py", "agreement.py")
+    source = "\n".join((ROOT / "src" / "graphghan" / m).read_text(encoding="utf-8") for m in modules)
+    prefixes = ("form.", "work.", "odd.", "self.")
     used = {w for w in source.replace('"', "\n").split("\n") if w.startswith(prefixes) and " " not in w}
     assert used == set(CHART_CODES)
     doc = (ROOT / "docs" / "chart-format.md").read_text(encoding="utf-8")
@@ -182,11 +183,23 @@ def test_a_chart_with_no_working_order_says_so():
     assert verify_chart(read(CHARTS / "explicit-passes.chart.json")).findings == ()
 
 
+def unchecked(doc):
+    return {n.code for n in verify_chart(doc).not_checked}
+
+
+def test_what_was_compared_is_not_listed_as_unchecked():
+    assert not unchecked(read(CHARTS / "shaped-basic.chart.json")) & {"self.count", "self.stats"}
+    assert "self.count" in unchecked(read(FIX / "written-without-totals.chart.json"))
+    refused = read(CHARTS / "shaped-basic.chart.json")
+    refused["chart"]["id"] = "sha256:0"
+    assert {"self.count", "self.stats"} <= unchecked(refused)
+
+
 def test_the_report_says_what_was_not_checked():
     codes = {n.code for n in verify_chart(minimal()).not_checked}
     assert codes == {"src.compare", "out.gauge", "odd.shape"}
     shaped = {n.code for n in verify_chart(read(CHARTS / "shaped-basic.chart.json")).not_checked}
-    assert {"self.written", "self.stats"} <= shaped
+    assert "self.written" in shaped
 
 
 @pytest.mark.parametrize(

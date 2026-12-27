@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .agreement import grid_stats
 from .chartdoc import finished_size
 from .pattern import load_pattern
 from .publish import chart_key
@@ -61,7 +62,7 @@ def manifest(published: list[tuple[str, dict]], updated: str) -> dict:
     charts = []
     for i, (path, doc) in enumerate(published):
         c, g, st = doc["chart"], doc["gauge"], doc["stats"]
-        size = finished_size(doc)
+        size, grid = finished_size(doc), grid_stats(doc)
         entry = {
             "id": c["id"],
             "variant": c.get("variant", ""),
@@ -77,8 +78,8 @@ def manifest(published: list[tuple[str, dict]], updated: str) -> dict:
         entry.update(
             {
                 "stitch": g.get("stitch", ""),
-                "colors": len(doc["palette"]),
-                "stitches": c["width"] * c["height"],
+                "colors": grid["colors"],
+                "stitches": grid["cells"],
                 "changes_per_row": {
                     "mean": st["color_changes_per_row"]["mean"],
                     "max": st["color_changes_per_row"]["max"],
