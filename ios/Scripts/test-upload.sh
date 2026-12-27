@@ -42,6 +42,27 @@ ARGS=(); stub "ERROR ITMS-90000: something" 0
 if run >"$TMP/o" 2>&1; then fail "ITMS error with exit 0 must fail"; fi
 pass "the older 'ERROR ITMS-' spelling is still caught"
 
+# Xcode 27.3's altool prints this ERROR line on an upload that worked: it looks for the state file of an
+# interrupted upload and finds none. Build 39 reached App Store Connect and then lost its tag to it.
+RESUME="2026-12-27 09:36:19.597 ERROR: [ContentDelivery.Uploader.7BDF07D340] Failed to create URL for 'CDUploaderStateInfoResumeFilePath'. The file doesn’t exist. (4) The file doesn’t exist."
+ARGS=(); stub "$RESUME
+UPLOAD SUCCEEDED with no errors
+Delivery UUID: 00000000-0000-0000-0000-000000000000
+No errors uploading archive at '/x/Graphghan.ipa'." 0
+run >"$TMP/o" 2>&1 || fail "a missing resume file on a successful upload must pass: $(cat "$TMP/o")"
+grep -q "CDUploaderStateInfoResumeFilePath" "$TMP/o" || fail "the ignored line must still be printed"
+pass "Xcode 27.3 altool: 'no resume file' on a successful upload is not a failure"
+
+ARGS=(); stub "$RESUME" 0
+if run >"$TMP/o" 2>&1; then fail "the resume-file line without UPLOAD SUCCEEDED must fail"; fi
+pass "the resume-file line without 'UPLOAD SUCCEEDED' is still a failure"
+
+ARGS=(); stub "$RESUME
+2026-12-27 09:36:19.700 ERROR: [altool.7BDF07D340] Validation failed (409) Missing required icon file.
+UPLOAD SUCCEEDED with no errors" 0
+if run >"$TMP/o" 2>&1; then fail "a real error beside the resume-file line must fail"; fi
+pass "a real error beside the resume-file line is still a failure"
+
 ARGS=(); stub "boom" 3
 if run >"$TMP/o" 2>&1; then fail "non-zero altool exit must fail"; fi
 grep -q "altool exited 3" "$TMP/o" || fail "exit code not reported: $(cat "$TMP/o")"
