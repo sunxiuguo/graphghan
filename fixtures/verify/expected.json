@@ -89,9 +89,44 @@
     "rows-from-row-58": [],
     "rows-schema": [
       "form.schema"
+    ],
+    "rows-gauge": [],
+    "rows-gauge-zero": [
+      "form.gauge"
     ]
   },
   "manifests": {
+    "joins-row-for-row": [],
+    "joins-too-few-rows": [
+      "join.count"
+    ],
+    "joins-a-row-too-far": [
+      "join.place"
+    ],
+    "joins-a-stitch-too-far": [
+      "join.place"
+    ],
+    "joins-another-piece": [
+      "join.place"
+    ],
+    "joins-another-copy": [
+      "join.place"
+    ],
+    "joins-an-unknown-edge": [
+      "join.place"
+    ],
+    "joins-backwards": [
+      "join.place"
+    ],
+    "joins-an-edge-a-number": [
+      "form.unreadable"
+    ],
+    "joins-nothing": [
+      "join.apart"
+    ],
+    "joins-no-steps": [
+      "join.none"
+    ],
     "manifest-stitches": [
       "self.stats"
     ],

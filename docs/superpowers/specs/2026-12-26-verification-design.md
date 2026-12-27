@@ -263,8 +263,8 @@ in the rows id. `docs/chart-format.md`, `manifest.schema.json` and `rows.schema.
 | Code | Says | When |
 |---|---|---|
 | `join.seams` | "How the pieces go together wasn't checked. The pattern shows it on pages 13 to 16." The pages are named only when a step gives them. | a step has no `joins`, or a pattern of more than one piece has no assembly |
-| `join.length` | "The side panel has no gauge, so its length wasn't compared." | a gauge or an edge's stitch count is missing, the join has a `fit`, a side is a `face`, `match` is absent, or a piece is open-ended or not worked in rows of stitches |
-| `join.count` | "The front's edge steps in by several stitches, so its stitches weren't counted." | `match` is `stitch` on an `adjusted` join, on a `face`, on an open-ended piece, on a side that steps by more than one stitch in a row, or on a written piece's edge whose rows state no `count` |
+| `join.length` | "The lengths weren't compared, because Side panel has no gauge for its stitches." | a gauge or an edge's stitch count is missing, the join has a `fit`, a side is a `face`, `match` is absent, or a piece is open-ended or not worked in rows of stitches |
+| `join.count` | "The stitches weren't counted, because the edge of Front moves by more than one stitch in a row." | `match` is `stitch` on an `adjusted` join, on a `face`, on an open-ended piece, on a side that steps by more than one stitch in a row, or on a written piece's edge whose rows state no `count` |
 | `join.place` | "The strap has no last row, so row 90 wasn't looked for." | a join names a row or stitch of an open-ended piece, of one with no stitch count there, or of one not worked in rows of stitches |
 | `join.fit` | "Nothing here can tell how the pieces sit once they're sewn." | always |
 

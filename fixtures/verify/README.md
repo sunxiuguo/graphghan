@@ -22,6 +22,13 @@ row, or the corner and the direction the rows fit better; `compared` the rows th
 `pairing` the key's colour for each of the picture's; `shaped` whether `ground` turned out to be a shaped
 piece's ground. It is kept by hand: `tests/test_evidence.py` and `EvidenceTests` run it.
 
+`joins.json` is about how pieces go together (§Joins), and is kept by hand too. A piece is given as what a
+join can measure of it: `spans`, runs of rows with the columns their stitches start at and stop before, from
+row 1; or `entries`, a written piece's `[from, to, count]`; and `gauge`, `[stitches, rows, over, unit]`.
+`findings` and `not_checked` are codes in order, `where` the first finding's step and join, `lengths` the
+two sides of the first join in centimetres, `loose` titles the last sentence names, and `pages` words the
+first unchecked line has. `tests/test_joins.py` and `JoinsTests` run it.
+
 Compare codes, never messages. A refused document can break a second rule as a result of the first (two
 no-stitch colours also leave gaps in the rows); the code is the first one's.
 

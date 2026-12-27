@@ -240,6 +240,11 @@ ROWS = {
     ),
     "rows-from-row-58": (texts("R 58: 6 sc", "R 59 - R 61: 6 sc", "R 62: 6 sc"), []),
     "rows-schema": (setter("schema", 99), ["form.schema"]),
+    "rows-gauge": (setter("gauge", {"stitches": 14, "rows": 16, "over": {"value": 4, "unit": "in"}}), []),
+    "rows-gauge-zero": (
+        setter("gauge", {"stitches": 0, "rows": 16, "over": {"value": 4, "unit": "in"}}),
+        ["form.gauge"],
+    ),
 }
 
 
@@ -248,8 +253,39 @@ def another_chart(doc):
     doc["charts"][0]["id"] = doc["pieces"][0]["chart"] = "sha256:" + "0" * 64
 
 
+def joined(a, b, **more):
+    """The first step joins `a` to `b`, each `(piece, edge, from, to)`; the second still says nothing."""
+
+    def side(piece, edge, start, end):
+        return [{"piece": piece, "edge": edge, "from": start, "to": end}]
+
+    return setter("assembly", 0, "joins", [{"a": side(*a), "b": side(*b), "match": "stitch", **more}])
+
+
+def nothing_joined(doc):
+    for step in doc["assembly"]:
+        step["joins"] = []
+
+
 # A manifest over the files of `../chart-format/pieces-basic/`.
 MANIFESTS = {
+    "joins-row-for-row": (joined(("strip", "left", 1, 5), ("panel", "left", 1, 5)), []),
+    "joins-too-few-rows": (joined(("strip", "left", 1, 4), ("panel", "left", 1, 5)), ["join.count"]),
+    "joins-a-row-too-far": (joined(("strip", "left", 1, 5), ("panel", "face", 2, 6)), ["join.place"]),
+    "joins-a-stitch-too-far": (joined(("fin", "first", 1, 2), ("panel", "last", 3, 4)), ["join.place"]),
+    "joins-another-piece": (joined(("strip", "left", 1, 5), ("panels", "left", 1, 5)), ["join.place"]),
+    "joins-another-copy": (
+        lambda doc: (
+            joined(("fin", "first", 1, 2), ("panel", "first", 1, 2))(doc),
+            setter("assembly", 0, "joins", 0, "a", 0, "copy", 3)(doc),
+        ),
+        ["join.place"],
+    ),
+    "joins-an-unknown-edge": (joined(("strip", "side", 1, 5), ("panel", "left", 1, 5)), ["join.place"]),
+    "joins-backwards": (joined(("strip", "left", 5, 1), ("panel", "left", 1, 5)), ["join.place"]),
+    "joins-an-edge-a-number": (joined(("strip", 1, 1, 5), ("panel", "left", 1, 5)), ["form.unreadable"]),
+    "joins-nothing": (nothing_joined, ["join.apart"]),
+    "joins-no-steps": (lambda doc: doc.pop("assembly"), ["join.none"]),
     "manifest-stitches": (setter("charts", 0, "stitches", 2400), ["self.stats"]),
     "manifest-size": (setter("charts", 0, "size", "width", 20.0), ["self.stats"]),
     "manifest-another-chart": (another_chart, ["form.id"]),

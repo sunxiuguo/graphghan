@@ -259,14 +259,8 @@ def _positive(v) -> bool:
         return False
 
 
-def _form_findings(doc: dict, refuse) -> None:
-    """Rules the JSON Schema states too. Nothing that ships runs the schema, so a rule that only
-    lives there holds in tests alone (#263)."""
-    for i, p in enumerate(doc.get("palette") or []):
-        name = p.get("name") if isinstance(p, dict) else None
-        if isinstance(p, dict) and (not isinstance(name, str) or not name):
-            refuse("form.palette", f"palette[{i}].name {name!r} is not a name", index=i)
-    gauge = doc.get("gauge")
+def gauge_findings(gauge, refuse) -> None:
+    """The rules of §Gauge, for a chart and for a written piece that states one."""
     if not isinstance(gauge, dict):
         refuse("form.gauge", f"gauge is {type(gauge).__name__}, not an object")
     else:
@@ -288,6 +282,37 @@ def _form_findings(doc: dict, refuse) -> None:
         unit = gauge.get("unit")
         if unit is not None and unit not in GAUGE_UNITS:
             refuse("form.gauge", f"gauge.unit {unit!r} is not one of {GAUGE_UNITS}", key="unit")
+
+
+def boundary_findings(gauge, refuse) -> None:
+    boundary = gauge.get("boundary") if isinstance(gauge, dict) else None
+    if boundary is not None:
+        if not isinstance(boundary, dict):
+            refuse("form.boundary", "gauge.boundary is not an object")
+        else:
+            if boundary.get("kind") not in BOUNDARY_KINDS:
+                refuse(
+                    "form.boundary",
+                    f"gauge.boundary.kind {boundary.get('kind')!r} is not one of {BOUNDARY_KINDS}",
+                )
+            chain = boundary.get("chain")
+            if isinstance(chain, bool) or not isinstance(chain, int) or chain < 0:
+                refuse("form.boundary", f"gauge.boundary.chain {chain!r} is not an integer >= 0")
+            if "color" in boundary and boundary["color"] not in CHAIN_COLORS:
+                refuse(
+                    "form.boundary",
+                    f"gauge.boundary.color {boundary['color']!r} is not one of {CHAIN_COLORS}",
+                )
+
+
+def _form_findings(doc: dict, refuse) -> None:
+    """Rules the JSON Schema states too. Nothing that ships runs the schema, so a rule that only
+    lives there holds in tests alone (#263)."""
+    for i, p in enumerate(doc.get("palette") or []):
+        name = p.get("name") if isinstance(p, dict) else None
+        if isinstance(p, dict) and (not isinstance(name, str) or not name):
+            refuse("form.palette", f"palette[{i}].name {name!r} is not a name", index=i)
+    gauge_findings(doc.get("gauge"), refuse)
     technique = doc.get("technique")
     if not isinstance(technique, dict):
         refuse("form.technique", f"technique is {type(technique).__name__}, not an object")
@@ -657,25 +682,7 @@ def chart_findings(doc: dict) -> list[Finding]:
                         f"passes[{i}].runs[{j}] does not match the cells at grid_row {gy}, x0 {x0}",
                         index=i,
                     )
-    gauge = doc.get("gauge")
-    boundary = gauge.get("boundary") if isinstance(gauge, dict) else None
-    if boundary is not None:
-        if not isinstance(boundary, dict):
-            refuse("form.boundary", "gauge.boundary is not an object")
-        else:
-            if boundary.get("kind") not in BOUNDARY_KINDS:
-                refuse(
-                    "form.boundary",
-                    f"gauge.boundary.kind {boundary.get('kind')!r} is not one of {BOUNDARY_KINDS}",
-                )
-            chain = boundary.get("chain")
-            if isinstance(chain, bool) or not isinstance(chain, int) or chain < 0:
-                refuse("form.boundary", f"gauge.boundary.chain {chain!r} is not an integer >= 0")
-            if "color" in boundary and boundary["color"] not in CHAIN_COLORS:
-                refuse(
-                    "form.boundary",
-                    f"gauge.boundary.color {boundary['color']!r} is not one of {CHAIN_COLORS}",
-                )
+    boundary_findings(doc.get("gauge"), refuse)
     foundation = doc.get("foundation")
     # The chain is counted in stitches, so the rule holds only where a cell is one (#265).
     if isinstance(foundation, dict) and isinstance(width, int) and cell_kind(doc) == "stitch":
