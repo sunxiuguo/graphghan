@@ -189,3 +189,31 @@ def test_a_colour_drawn_only_on_a_misread_row_keeps_its_own_code():
     assert [(f.code, f.where) for f in c.findings] == [("src.row", {"row": 8})] and "3 R" in c.findings[
         0
     ].message
+
+
+def test_a_size_the_cells_cannot_make_is_likely_wrong():
+    f = evidence.size_warning(12, 8, (3.5, 4), (40, 50))
+    assert (f.code, f.severity, f.certainty) == ("self.size", "warn", "likely")
+    assert "40 x 50 in" in f.message and "3 x 2 in" in f.message
+    assert evidence.size_warning(12, 8, (3.5, 4), (3.5, 2)) is None
+    assert evidence.size_warning(175, 200, (3.5, 4), (54, 52)) is None  # a border's worth
+    assert evidence.size_warning(140, 200, (3.5, 4), (50, 40)) is None  # height first
+    assert evidence.size_warning(140, 200, (3.5, 4), (50, 60)) is not None
+
+
+def test_a_chart_at_the_edge_of_the_page_may_be_cut_off():
+    page, pitch = (800, 1000), (20.0, 20.0)
+    f = evidence.edge_warning((100, 100, 799, 900), page, pitch)
+    assert (f.code, f.where) == ("src.edge", {"sides": ["right"]}) and "right edge" in f.message
+    assert evidence.edge_warning((100, 100, 700, 900), page, pitch) is None
+    assert evidence.edge_warning((0, 0, 799, 999), page, pitch) is None  # cropped to the chart
+
+
+def test_a_colour_on_a_handful_of_cells_is_likely_a_misread():
+    picture = np.zeros((29, 35), dtype=int)
+    picture[3, 3:9] = 1
+    palette = [{"code": "K", "name": "Black"}, {"code": "E", "name": "Grey"}]
+    (f,) = evidence.small_colour_warnings(picture, palette, set())
+    assert (f.code, f.where) == ("src.small-colour", {"code": "E"}) and "6 cells" in f.message
+    assert evidence.small_colour_warnings(picture, palette, {"E"}) == []
+    assert evidence.small_colour_warnings(picture[:8, :12], palette, set()) == []

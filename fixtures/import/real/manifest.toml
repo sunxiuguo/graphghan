@@ -83,7 +83,10 @@ source = "local"
 file = "EN_OrcaCrossbodyBagPDFPattern.pdf"
 prose = "onhand-en-orcacrossbodybagpdfpattern-front.prose.json"
 kwargs = { page = 9, region = 1 }
-expect_error = "row 1: runs sum to 9, chart width is 29"
+# A shaped piece: its rows are compared on the cells off the ground (#202, #264).
+width = 29
+height = 77
+colors = 4
 
 [[fixture]]
 id = "onhand-en-orcacrossbodybagpdfpattern-front-grid"

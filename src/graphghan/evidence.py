@@ -19,6 +19,11 @@ from .prose import grid_row, reads_right_to_left
 CORNERS = ("bottom-right", "bottom-left", "top-right", "top-left")
 # A row is like its picture when nine cells in ten are the same: a misread cell or two, not another row.
 ALIKE = 0.9
+# A printed size is off when either side is out by more than a tenth and by more than an inch: a border, or
+# rounding to whole inches, is neither.
+SIZE_TOLERANCE, SIZE_SLACK = 0.10, 1.0
+# As few cells as this, on a chart this big, is more often a smudge than a yarn someone buys.
+FEW_CELLS, SMALL_CHART = 6, 400
 
 
 @dataclass
@@ -40,7 +45,7 @@ class _Fit:
     alike: int
 
 
-def _ask(code: str, message: str, **where) -> Finding:
+def _ask(code: str, message: str, /, **where) -> Finding:
     return Finding(code, message, "ask", "proved", where)
 
 
@@ -222,3 +227,67 @@ def _row_asks(picture, rows, codes, fit: _Fit, height, width, window) -> list[Fi
         message = f"Row {n} is drawn as {_runs(cells, codes)}{part} and written as {words}."
         out.append(_ask("src.row", message, row=n))
     return out
+
+
+# ---------- likely mistakes, with nothing to compare against ----------
+
+
+def _warn(code: str, message: str, /, **where) -> Finding:
+    return Finding(code, message, "warn", "likely", where)
+
+
+def edge_warning(
+    bbox: tuple[int, int, int, int], size: tuple[int, int], pitch: tuple[float, float]
+) -> Finding | None:
+    """The grid runs to the edge of the page image, so there may be more of it. All in pixels."""
+    x0, y0, x1, y1 = bbox
+    width, height = size
+    near_x, near_y = pitch[0] / 4, pitch[1] / 4
+    sides = [
+        name
+        for name, touches in (
+            ("left", x0 <= near_x),
+            ("top", y0 <= near_y),
+            ("right", x1 >= width - 1 - near_x),
+            ("bottom", y1 >= height - 1 - near_y),
+        )
+        if touches
+    ]
+    # All four is a picture cropped to its chart on purpose.
+    if not sides or len(sides) == 4:
+        return None
+    where = " and ".join(sides)
+    message = f"The chart runs to the {where} edge of the picture, so part of it may be cut off."
+    return _warn("src.edge", message, sides=sides)
+
+
+def small_colour_warnings(picture: np.ndarray, palette: list[dict], named: set[str]) -> list[Finding]:
+    """Colours on only a handful of cells. `named` codes are used by the written rows, so they are real."""
+    if picture.size < SMALL_CHART:
+        return []
+    cells = np.bincount(picture.ravel(), minlength=len(palette))
+    out = []
+    for entry, n in zip(palette, cells, strict=False):
+        if 0 < n <= FEW_CELLS and entry["code"] not in named:
+            many = "1 cell" if n == 1 else f"{n} cells"
+            message = f"{entry['name']} ({entry['code']}) is on only {many}: it may be a misread colour."
+            out.append(_warn("src.small-colour", message, code=entry["code"]))
+    return out
+
+
+def size_warning(
+    width: int, height: int, per_inch: tuple[float, float], stated: tuple[float, float]
+) -> Finding | None:
+    """The printed size (inches) against the cells and the gauge (stitches and rows to the inch)."""
+    made = width / per_inch[0], height / per_inch[1]
+
+    def fits(size):
+        return all(abs(a - b) <= max(SIZE_SLACK, SIZE_TOLERANCE * b) for a, b in zip(made, size, strict=True))
+
+    if fits(stated) or fits(stated[::-1]):  # some patterns print the height first
+        return None
+    message = (
+        f"The pattern says {stated[0]:g} x {stated[1]:g} in, but {width} x {height} cells at its gauge make "
+        f"about {made[0]:.0f} x {made[1]:.0f} in. A border can explain it."
+    )
+    return _warn("self.size", message)

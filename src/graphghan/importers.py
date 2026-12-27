@@ -27,7 +27,7 @@ from PIL import Image
 from . import evidence as ev
 from . import prose as pr
 from . import rasterchart as rc
-from .chartdoc import CODE_RE, TECHNIQUE_ROWS, chart_id, validate_document
+from .chartdoc import CODE_RE, TECHNIQUE_ROWS, chart_id, size_derives, validate_document
 from .export import chart_png, palette_entries, rows_sha256, rows_to_strings
 from .exporters import read_csv, read_oxs, read_png
 from .findings import Finding
@@ -276,7 +276,7 @@ def read_raster(
     page: int | None = None,
     region: int | None = None,
     box: tuple[float, float, float, float] | None = None,
-) -> tuple[np.ndarray, list[dict], list[str], list[str]]:
+) -> tuple[np.ndarray, list[dict], list[str], list[str], list[Finding]]:
     """Every grid on every page; the chosen one sampled and clustered or snapped. Pages arrive one
     at a time and are dropped after their grids are noted; `render(page_no)` brings the chosen
     one back, so memory holds one page however long the PDF is."""
@@ -296,7 +296,10 @@ def read_raster(
     descriptions.insert(0, f"chosen: page {page_no} region {i}")
     samples = rc.read_region(img, chosen, cells)
     idx, entries, warnings = _indexes(samples, palette)
-    return idx, entries, descriptions, [f"page {page_no}: {w}" for w in chosen.warnings] + warnings
+    # Someone who drew a box around the chart has seen its edges.
+    edge = ev.edge_warning(chosen.bbox, img.size, chosen.pitch) if box is None else None
+    warnings = [f"page {page_no}: {w}" for w in chosen.warnings] + warnings
+    return idx, entries, descriptions, warnings, [edge] if edge else []
 
 
 PIXEL_CHART_MAX = 512  # a 1-px-per-cell chart is at most this wide or tall; a picture of a chart is bigger
@@ -355,7 +358,23 @@ def import_file(
         apply_prose(result, prose, rows_source)
     elif result.grid is not None:
         result.record = _record(result, [], ["picture"], None, rows_source)
+    if result.grid is not None:
+        result.findings += _likely_mistakes(result, prose or {})
     return result
+
+
+def _likely_mistakes(result: ImportResult, doc: dict) -> list[Finding]:
+    out = []
+    if result.kind in ("raster", "pdf", "raster+rows", "pdf+rows"):  # colours read off a picture of a grid
+        named = {code for r in doc.get("written_rows") or [] for code, _ in r["runs"]}
+        out += ev.small_colour_warnings(result.grid, result.palette, named)
+    gauge, stated = result.meta.get("gauge"), result.meta.get("size_in")
+    cell = {"cell": result.meta["cell"]} if result.meta.get("cell") else {}
+    measured = {"gauge": {"unit": result.meta.get("unit")}, "chart": cell}
+    if gauge and stated and size_derives(measured):
+        size = ev.size_warning(result.width, result.height, gauge, stated)
+        out += [size] if size else []
+    return out
 
 
 def _read_grid(
@@ -384,7 +403,7 @@ def _read_grid(
         if mode == "auto" and is_own_pdf(path):
             return stitch_own_pdf(path)
         try:
-            idx, entries, regions, warnings = read_raster(
+            idx, entries, regions, warnings, findings = read_raster(
                 iter_pages(path),
                 lambda n: render_page(path, n),
                 palette=palette,
@@ -395,7 +414,7 @@ def _read_grid(
             )
         except NoGridFound as e:
             return ImportResult(None, [], str(path), "no-grid", [], [str(e)])
-        return ImportResult(idx, entries, str(path), "pdf", regions, warnings)
+        return ImportResult(idx, entries, str(path), "pdf", regions, warnings, findings=findings)
     if suffix in (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"):
         img = Image.open(path).convert("RGB")
         pixels = mode == "pixels" or (mode == "auto" and cells is None and _looks_like_pixels(img))
@@ -405,12 +424,12 @@ def _read_grid(
             idx, hexes, warnings = rc.cluster_palette(np.asarray(img), radius=2.0)
             return ImportResult(idx, _entries_from_hexes(hexes), str(path), "pixels", [], warnings)
         try:
-            idx, entries, regions, warnings = read_raster(
+            idx, entries, regions, warnings, findings = read_raster(
                 [(1, img)], lambda _n: img, palette=palette, cells=cells, region=region, box=box
             )
         except NoGridFound as e:
             return ImportResult(None, [], str(path), "no-grid", [], [str(e)])
-        return ImportResult(idx, entries, str(path), "raster", regions, warnings)
+        return ImportResult(idx, entries, str(path), "raster", regions, warnings, findings=findings)
     raise ValueError(f"cannot import {path.name}: not a .pdf, .png/.jpg, .oxs or .csv file")
 
 
@@ -519,7 +538,14 @@ def _match_by_rows(
     for g, own in enumerate(result.palette):
         if g in placed or not shares[g]:
             continue
-        # The key has no place for it: a shaped piece's ground, or a colour the rows never tell apart.
+        # No row uses it: a colour the key lists all the same, a shaped piece's ground, or one the rows
+        # never tell apart from another.
+        free = [k for k in range(len(codes)) if k not in by_key and k not in remap[list(placed)]]
+        listed = [k for k in free if palette[k].get("hex") and _near(palette[k]["hex"], own["hex"])]
+        if listed:
+            remap[g] = listed[0]
+            placed.add(g)
+            continue
         remap[g] = len(palette)
         use = "no stitch" if g == ground else own["use"]
         palette.append({**own, "code": _spare_code([p["code"] for p in palette]), "use": use})
@@ -541,6 +567,11 @@ def _spare_code(taken: Iterable[str]) -> str:
 
 
 PLACEHOLDERS = ("#ff00ff", "#00ffff", "#ffff00", "#ff8000", "#8000ff", "#00ff80", "#ff0080", "#0080ff")
+
+
+def _near(a: str, b: str) -> bool:
+    lab = [rc._to_lab(np.array([[int(h[i : i + 2], 16) for i in (1, 3, 5)]])) for h in (a, b)]
+    return bool(np.linalg.norm(lab[0] - lab[1]) <= 20)
 
 
 def _placeholder_hex(taken: list[str]) -> str:

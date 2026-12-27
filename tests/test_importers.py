@@ -483,3 +483,37 @@ def test_without_a_key_the_rows_name_the_pictures_colours(tmp_path):
     result = importers.import_file(src, prose=prose)
     assert sorted(result.codes) == sorted(CODES) and [f.where for f in result.findings] == [{"row": 2}]
     assert np.array_equal([result.codes[i] for i in result.grid.ravel()], [CODES[i] for i in CHART.ravel()])
+
+
+def test_an_import_warns_about_a_size_its_cells_cannot_make(tmp_path):
+    src, prose = readings(tmp_path)
+    prose["gauge"] = {"stitches": 14, "rows": 16, "over": {"value": 4, "unit": "in"}}
+    prose["finished_size"] = {"width": 40, "height": 50, "unit": "in"}
+    result = importers.import_file(src, prose=prose)
+    assert [f.code for f in result.findings] == ["self.size"]
+    assert result.record["readings"] == ["picture", "rows", "totals", "size"]
+    report = importers.report_md(result, tmp_path, "Chart")
+    assert "## Questions" not in report and result.findings[0].message in report
+
+
+def test_a_shaped_piece_is_compared_off_its_ground(tmp_path):
+    """#202: Orca's panel is 9 stitches wide at row 1 on a 29-wide chart, and no row names the ground."""
+    from test_evidence import shaped
+
+    picture = shaped()
+    rgb = np.array([[30, 77, 58], [242, 232, 213], [217, 43, 27], [120, 120, 200]], dtype=np.uint8)
+    src = tmp_path / "shaped.png"
+    Image.fromarray(rgb[picture]).save(src)
+    prose = {
+        "schema": "graphghan-import/1",
+        "palette": [{"code": c, "name": c} for c in CODES],
+        "chart": {"row1": "bottom-right"},
+        "written_rows": written(picture, codes=[*CODES, "N"], skip=3),
+    }
+    result = importers.import_file(src, prose=prose)
+    assert result.findings == [] and np.array_equal(result.grid, picture)
+    assert result.codes[:3] == CODES and result.palette[3]["use"] == "no stitch"
+    assert result.record["rows_checked"] == 8
+    prose["palette"].append({"code": "N", "name": "Nothing", "hex": "#7878c8"})
+    listed = importers.import_file(src, prose=prose)
+    assert listed.codes == [*CODES, "N"] and listed.findings == []
