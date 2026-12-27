@@ -1,0 +1,214 @@
+"""How far two readings of one chart agree: the picture of it, and the rows written out (#264,
+docs/superpowers/specs/2026-12-26-verification-design.md §6).
+
+Each reading is a witness, and neither is the truth: this says where they differ and which single cause
+explains it, and never picks a side. The picture is palette indexes in display order, top row first;
+the rows are prose rows, `{"row", "runs": [[code, count], ...], "total"?}`, in working order.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .findings import Finding
+from .prose import grid_row, reads_right_to_left
+
+CORNERS = ("bottom-right", "bottom-left", "top-right", "top-left")
+# A row is like its picture when nine cells in ten are the same: a misread cell or two, not another row.
+ALIKE = 0.9
+
+
+@dataclass
+class Comparison:
+    findings: list[Finding]
+    # The corner row 1 starts in, as far as the readings show: the stated one unless another fits better.
+    corner: str
+    compared: list[int] = field(default_factory=list)  # row numbers, whether or not they agree
+    pairing: dict[int, int] = field(default_factory=dict)  # the picture's colour -> the key's
+
+
+@dataclass
+class _Fit:
+    corner: str
+    pairing: dict[int, int]
+    exact: list[int]
+    differ: list[int]
+    unfit: dict[int, int]  # a row that does not have its picture row's stitches -> how many that has
+    alike: int
+
+
+def _ask(code: str, message: str, **where) -> Finding:
+    return Finding(code, message, "ask", "proved", where)
+
+
+def _sum(row: dict) -> int:
+    return sum(int(n) for _, n in row["runs"])
+
+
+def _runs(cells: list[int], codes: list[str]) -> str:
+    out: list[list] = []
+    for c in cells:
+        code = codes[c] if 0 <= c < len(codes) else "?"
+        if out and out[-1][0] == code:
+            out[-1][1] += 1
+        else:
+            out.append([code, 1])
+    return ", ".join(f"{n} {code}" for code, n in out)
+
+
+def _stitches(n: int) -> str:
+    return f"{n} stitch" if n == 1 else f"{n} stitches"
+
+
+def compare(
+    picture: np.ndarray,
+    rows: list[dict],
+    codes: list[str],
+    row1: str,
+    background: int | None = None,
+    size: tuple[int, int] | None = None,
+    shown: tuple[slice, slice] | None = None,
+) -> Comparison:
+    """Compare the picture with the written rows. `codes` is the key's, which the rows use; `background`
+    is the picture's index for a shaped piece's ground, which no row mentions. When the picture shows
+    only part of the chart, `size` is the whole chart's (height, width) and `shown` where the part is."""
+    height, width = size or picture.shape
+    window = shown or (slice(0, height), slice(0, width))
+    single, findings = _usable(rows, codes, height)
+    faults = {f.where.get("row") for f in findings}
+    usable = [r for r in single if r["row"] not in faults]
+    whole = _dimensions(rows, usable, height, width, background)
+    if whole is not None:
+        return Comparison([*findings, whole], row1)
+    # Every corner is tried, the stated one first, so that it wins a tie: a symmetric chart fits two.
+    fits = [
+        _fit(picture, usable, codes, c, background, height, width, window)
+        for c in sorted(CORNERS, key=lambda c: c != row1)
+    ]
+    stated = fits[0]
+    seen = len(stated.exact) + len(stated.differ) + len(stated.unfit)
+    if not seen:
+        return Comparison(findings, row1)
+    best = max(fits, key=lambda f: (len(f.exact), f.alike))
+    likeliest = max(fits, key=lambda f: f.alike)
+    if len(best.exact) > len(stated.exact) and best.alike * 2 >= seen:
+        message = (
+            f"The rows match the picture better if row 1 starts at the {best.corner.replace('-', ' ')}: "
+            f"{len(best.exact)} of {seen} rows match exactly from there, and {len(stated.exact)} from the "
+            f"{row1.replace('-', ' ')}."
+        )
+        where = {"corner": best.corner}
+        return Comparison([*findings, _ask("src.corner", message, **where)], best.corner, [], best.pairing)
+    if likeliest.alike * 2 < seen:
+        message = (
+            f"The rows and the picture don't look like the same chart: at most {likeliest.alike} of {seen} "
+            "rows are close, whichever corner row 1 starts in."
+        )
+        return Comparison([*findings, _ask("src.unrelated", message)], row1, [], likeliest.pairing)
+    findings += _row_asks(picture, usable, codes, stated, height, width, window)
+    findings.sort(key=lambda f: f.where.get("row", 0))
+    compared = sorted([*stated.exact, *stated.differ, *stated.unfit])
+    return Comparison(findings, row1, compared, stated.pairing)
+
+
+def _usable(rows: list[dict], codes: list[str], height: int) -> tuple[list[dict], list[Finding]]:
+    """The rows that can be laid on a grid at all, once each, and what is wrong with the rest."""
+    findings: list[Finding] = []
+    printed = Counter(r["row"] for r in rows)
+    for n, times in sorted(printed.items()):
+        if times > 1:
+            findings.append(_ask("src.row", f"Row {n} is written {times} times.", row=n))
+    last = max(printed, default=0)
+    for n in range(1, last):
+        if n not in printed and last <= height:
+            findings.append(_ask("src.row", f"Row {n} isn't among the written rows.", row=n))
+    single = [r for r in rows if printed[r["row"]] == 1]
+    for r in single:
+        total, stated = _sum(r), r.get("total")
+        unknown = [code for code, _ in r["runs"] if code not in codes]
+        if stated is not None and int(stated) != total:
+            message = f"Row {r['row']} is written as {_stitches(total)}, but ends with a total of {stated}."
+            findings.append(_ask("src.total", message, row=r["row"]))
+        elif unknown:
+            message = f"Row {r['row']} uses {unknown[0]}, which isn't in the colour key."
+            findings.append(_ask("src.row", message, row=r["row"]))
+    return single, findings
+
+
+def _dimensions(rows, usable, height: int, width: int, background: int | None) -> Finding | None:
+    """One size for the picture and another for the words, whatever the rows say cell by cell."""
+    last = max((r["row"] for r in rows), default=0)
+    if last and last != height:
+        message = f"The pattern writes {last} rows, but the picture has {height}."
+        return _ask("src.dimensions", message)
+    off = {_sum(r) - width for r in usable}
+    if background is None and len(usable) > 1 and len(off) == 1 and off != {0}:
+        by = off.pop()
+        message = (
+            f"Every written row is {_stitches(abs(by))} {'longer' if by > 0 else 'shorter'} than the "
+            f"picture, which is {width} wide."
+        )
+        return _ask("src.dimensions", message)
+    return None
+
+
+def _fit(picture, rows, codes, corner, background, height, width, window) -> _Fit:
+    """The rows laid on the picture with row 1 at this corner, and its colours paired with the key's by
+    which code the rows put on most of each one's cells."""
+    index = {c: i for i, c in enumerate(codes)}
+    ys, xs = window
+    laid = np.full((height, width), -1)
+    lines: dict[int, int] = {}  # row number -> grid row
+    unfit: dict[int, int] = {}
+    for r in rows:
+        y = grid_row(r["row"], height, corner)
+        if not ys.start <= y < ys.stop:
+            continue
+        cells = [index[c] for c, n in r["runs"] for _ in range(int(n))]
+        if reads_right_to_left(r["row"], corner):
+            cells.reverse()
+        columns = np.arange(width)
+        if background is not None and len(cells) != width:
+            columns = np.flatnonzero(picture[y - ys.start] != background) + xs.start
+        if len(columns) != len(cells):
+            unfit[r["row"]] = len(columns)
+            continue
+        laid[y, columns] = cells
+        lines[r["row"]] = y - ys.start
+    laid = laid[ys, xs]
+    pairing = {}
+    for g in np.unique(picture):
+        under = laid[(picture == g) & (laid >= 0)]
+        if under.size and g != background:
+            pairing[int(g)] = int(np.bincount(under, minlength=len(codes)).argmax())
+    drawn = np.array([pairing.get(g, -1) for g in range(int(picture.max(initial=0)) + 1)])[picture]
+    exact, differ, alike = [], [], 0
+    for n, y in lines.items():
+        said = laid[y] >= 0
+        # A shaped row says nothing about the ground, but a stitch drawn there would be one it missed.
+        same = np.where(said, drawn[y] == laid[y], drawn[y] < 0)
+        (exact if same.all() else differ).append(n)
+        alike += same.mean() >= ALIKE
+    return _Fit(corner, pairing, exact, differ, unfit, alike)
+
+
+def _row_asks(picture, rows, codes, fit: _Fit, height, width, window) -> list[Finding]:
+    ys, xs = window
+    by_number = {r["row"]: r for r in rows}
+    out = []
+    for n, wanted in fit.unfit.items():
+        message = f"Row {n} is written as {_stitches(_sum(by_number[n]))}, but drawn as {wanted}."
+        out.append(_ask("src.row", message, row=n))
+    for n in fit.differ:
+        line = picture[grid_row(n, height, fit.corner) - ys.start]
+        cells = [fit.pairing[int(g)] for g in line if int(g) in fit.pairing]
+        if reads_right_to_left(n, fit.corner):
+            cells.reverse()
+        words = ", ".join(f"{count} {code}" for code, count in by_number[n]["runs"])
+        part = " in the part shown" if (xs.start, xs.stop) != (0, width) else ""
+        message = f"Row {n} is drawn as {_runs(cells, codes)}{part} and written as {words}."
+        out.append(_ask("src.row", message, row=n))
+    return out
