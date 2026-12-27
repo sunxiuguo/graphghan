@@ -1,0 +1,29 @@
+{
+  "charts": {
+    "gauge-zero-stitches": "form.gauge",
+    "gauge-negative-rows": "form.gauge",
+    "gauge-stitches-a-string": "form.gauge",
+    "gauge-over-zero": "form.gauge",
+    "gauge-over-unit": "form.gauge",
+    "gauge-over-missing": "form.gauge",
+    "gauge-over-unit-a-number": "form.gauge",
+    "gauge-unit-a-number": "form.gauge",
+    "gauge-unit-empty": "form.gauge",
+    "technique-start": "form.technique",
+    "technique-first-side": "form.technique",
+    "technique-rs-direction": "form.technique",
+    "technique-without-type": "form.technique",
+    "passes-not-a-list": "form.passes",
+    "passes-grid-row-outside": "work.passes",
+    "foundation-chain-a-string": "form.foundation",
+    "foundation-first-stitch-a-string": "form.foundation",
+    "palette-name-empty": "form.palette"
+  },
+  "refused": {
+    "foundation-too-short": "work.foundation",
+    "gap-in-row": "work.row-gap",
+    "row-without-stitches": "work.row-empty",
+    "two-no-stitch-codes": "form.no-stitch",
+    "written-wrong-length": "form.written"
+  }
+}

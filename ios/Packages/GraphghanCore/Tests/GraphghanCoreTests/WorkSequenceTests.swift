@@ -102,11 +102,13 @@ import Testing
         #expect(seq.passes[1].side == .rs && seq.passes[1].direction == .rtl)
     }
 
-    /// Python checks `isinstance(doc["passes"], list)`; anything else derives from the technique.
-    @Test func nonListPassesFallBackToTheTechnique() throws {
+    /// The schema says list, so anything else refuses the chart (#263); an explicit null is absent.
+    @Test func nonListPassesAreRefused() throws {
         var json = try String(decoding: Fixtures.data("minimal-rows.chart.json"), as: UTF8.self)
+        let null = json.replacingOccurrences(of: "\"instructions\": []", with: "\"instructions\": [], \"passes\": null")
         json = json.replacingOccurrences(of: "\"instructions\": []", with: "\"instructions\": [], \"passes\": \"soon\"")
-        let seq = try WorkSequence(chart: Chart.load(Data(json.utf8)))  // the id ignores non-list passes
+        #expect(throws: ChartError.passesNotAList) { try Chart.load(Data(json.utf8)) }  // the id ignores non-list passes
+        let seq = try WorkSequence(chart: Chart.load(Data(null.utf8)))
         #expect(seq.passes.count == 12 && seq.passes[0].label == "Row 1")
     }
 

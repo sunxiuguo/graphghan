@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
+
+from .findings import Finding
 
 RUN_RE = re.compile(r"(\d+)([A-Za-z]{1,3})")
 ROW_RE = re.compile(r"^(\d+[A-Za-z]{1,3})+$")
@@ -25,12 +28,23 @@ CHAIN_COLORS = ("next", "current")
 CELL_KINDS = ("stitch", "block", "tile", "motif", "pair")
 
 
+# What `gauge.stitches` and `gauge.rows` count, and the technique values a reader acts on. These
+# enums are closed: a value outside one is refused, never read as the default (#65, #263).
+GAUGE_UNITS = ("stitches", "tiles", "repeats", "rounds")
+OVER_UNITS = ("in", "cm")
+TECHNIQUE_ENUMS = {"start": ("bottom", "top"), "first_side": ("RS", "WS"), "rs_direction": ("rtl", "ltr")}
+
+
 def cell_kind(doc: dict) -> str:
+    """What one cell is: `stitch` when the chart declares nothing. A declared kind this reader does
+    not know comes back as written, and one it cannot read as `unknown`, so anything that asks
+    "is a cell a stitch?" of an unvalidated document hears no (#60)."""
     chart = doc.get("chart")
-    cell = chart.get("cell") if isinstance(chart, dict) else None
-    if isinstance(cell, dict) and cell.get("kind") in CELL_KINDS:
-        return cell["kind"]
-    return "stitch"
+    if not isinstance(chart, dict) or "cell" not in chart:
+        return "stitch"
+    cell = chart["cell"]
+    kind = cell.get("kind") if isinstance(cell, dict) else None
+    return kind if isinstance(kind, str) and kind else "unknown"
 
 
 # `gauge.unit` says what `gauge.stitches` and `gauge.rows` count; `chart.cell.kind` says what one
@@ -42,7 +56,9 @@ UNIT_FOR_KIND = {"stitch": "stitches", "tile": "tiles"}
 
 def size_derives(doc: dict) -> bool:
     gauge = doc.get("gauge")
-    unit = (gauge.get("unit") if isinstance(gauge, dict) else None) or "stitches"
+    unit = gauge.get("unit") if isinstance(gauge, dict) else None
+    if unit is None:  # absent; any other value must be in the enum, "" included (#65)
+        unit = "stitches"
     kind_unit = UNIT_FOR_KIND.get(cell_kind(doc))
     return kind_unit is not None and kind_unit == unit
 
@@ -212,101 +228,238 @@ def _pass_1_stitches(doc: dict, width: int, ns: str | None) -> int:
     return sum(n for code, n in parse_runs(s) if code != ns)
 
 
+def _whole(v) -> int | None:
+    """`v` as an integer when it is a whole number, as JSON Schema and the Swift reader count one
+    (190.0 is 190); None for anything else, `true` and "190" included."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    return int(v) if isinstance(v, float) and v.is_integer() else None
+
+
+def _positive(v) -> bool:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return False
+    try:  # an integer too large for a float is no gauge either: the Swift reader cannot hold it
+        return math.isfinite(v) and v > 0
+    except OverflowError:
+        return False
+
+
+def _form_findings(doc: dict, refuse) -> None:
+    """Rules the JSON Schema states too. Nothing that ships runs the schema, so a rule that only
+    lives there holds in tests alone (#263)."""
+    for i, p in enumerate(doc.get("palette") or []):
+        name = p.get("name") if isinstance(p, dict) else None
+        if isinstance(p, dict) and (not isinstance(name, str) or not name):
+            refuse("form.palette", f"palette[{i}].name {name!r} is not a name", index=i)
+    gauge = doc.get("gauge")
+    if not isinstance(gauge, dict):
+        refuse("form.gauge", f"gauge is {type(gauge).__name__}, not an object")
+    else:
+        over = gauge.get("over")
+        numbers = {"stitches": gauge.get("stitches"), "rows": gauge.get("rows")}
+        if isinstance(over, dict):
+            numbers["over.value"] = over.get("value")
+        else:
+            refuse("form.gauge", f"gauge.over is {type(over).__name__}, not an object", key="over")
+        for key, v in numbers.items():
+            if not _positive(v):
+                refuse("form.gauge", f"gauge.{key} {v!r} is not a number above zero", key=key)
+        if isinstance(over, dict) and over.get("unit") not in OVER_UNITS:
+            refuse(
+                "form.gauge",
+                f"gauge.over.unit {over.get('unit')!r} is not one of {OVER_UNITS}",
+                key="over.unit",
+            )
+        unit = gauge.get("unit")
+        if unit is not None and unit not in GAUGE_UNITS:
+            refuse("form.gauge", f"gauge.unit {unit!r} is not one of {GAUGE_UNITS}", key="unit")
+    technique = doc.get("technique")
+    if not isinstance(technique, dict):
+        refuse("form.technique", f"technique is {type(technique).__name__}, not an object")
+    else:
+        typ = technique.get("type")
+        if not isinstance(typ, str) or not typ:
+            refuse("form.technique", f"technique.type {typ!r} is not a technique", key="type")
+        for key, allowed in TECHNIQUE_ENUMS.items():
+            # Read as a default, a bad value works the chart upside down or from the wrong side.
+            if key in technique and technique[key] not in allowed:
+                refuse(
+                    "form.technique", f"technique.{key} {technique[key]!r} is not one of {allowed}", key=key
+                )
+    passes = doc.get("passes")
+    if passes is not None and not isinstance(passes, list):
+        refuse("form.passes", f"passes is {type(passes).__name__}, not a list")
+    foundation = doc.get("foundation")
+    if foundation is not None and not isinstance(foundation, dict):
+        refuse("form.foundation", f"foundation is {type(foundation).__name__}, not an object")
+    elif foundation is not None:
+        for key in ("chain", "first_stitch_in"):
+            v = foundation.get(key)
+            if v is None and key == "first_stitch_in":
+                continue
+            if (_whole(v) or 0) < 1:
+                refuse("form.foundation", f"foundation.{key} {v!r} is not a whole number above zero", key=key)
+
+
+def _advice(doc: dict, out: list[Finding]) -> None:
+    """What is worth saying about a document that may still be opened."""
+    folded: dict[str, str] = {}
+    for p in doc.get("palette") or []:
+        code = p.get("code") if isinstance(p, dict) else None
+        if not isinstance(code, str):
+            continue
+        other = folded.setdefault(code.lower(), code)
+        if other != code:
+            message = f"palette codes {other} and {code} differ only by case; easy to misread at the hook"
+            out.append(Finding("odd.palette", message, "warn", "likely", {"codes": [other, code]}))
+    technique = doc.get("technique")
+    typ = technique.get("type") if isinstance(technique, dict) else None
+    if (
+        isinstance(typ, str)
+        and typ
+        and typ not in ("rows", "rounds")
+        and not isinstance(doc.get("passes"), list)
+    ):
+        message = f"technique {typ!r} has no working order: the chart can be looked at but not worked"
+        out.append(Finding("work.order", message, "info"))
+
+
 def validate_document(doc: dict) -> list[str]:
-    """Structural checks the JSON Schema cannot express. Returns human-readable problems."""
-    problems: list[str] = []
+    """Why this document must not be written or opened, as sentences; empty when it may be."""
+    return [f.message for f in chart_findings(doc) if f.severity == "refuse"]
+
+
+def chart_findings(doc: dict) -> list[Finding]:
+    """Every check on one chart document, as findings with the codes both readers share
+    (docs/chart-format.md §Verification)."""
+    out: list[Finding] = []
+
+    def refuse(code: str, message: str, **where) -> None:
+        out.append(Finding(code, message, where=where))
+
     palette = doc.get("palette", [])
     codes = [p.get("code") if isinstance(p, dict) else None for p in palette]
     seen: set[str] = set()
     for i, p in enumerate(palette):
         if not isinstance(p, dict):
-            problems.append(f"palette[{i}] is not an object")
+            refuse("form.palette", f"palette[{i}] is not an object", index=i)
             continue
         code = p.get("code", "")
         if not isinstance(code, str) or not CODE_RE.match(code):
-            problems.append(f"palette[{i}].code {code!r} is not 1-3 letters")
+            refuse("form.palette", f"palette[{i}].code {code!r} is not 1-3 letters", index=i)
         else:  # only a well-formed code can be a duplicate of another
             if code in seen:
-                problems.append(f"palette[{i}].code {code!r} is a duplicate")
+                refuse("form.palette", f"palette[{i}].code {code!r} is a duplicate", index=i)
             seen.add(code)
         if not HEX_RE.match(str(p.get("hex", ""))):
-            problems.append(f"palette[{i}].hex {p.get('hex')!r} is not #RRGGBB")
+            refuse("form.palette", f"palette[{i}].hex {p.get('hex')!r} is not #RRGGBB", index=i)
     marked = [p.get("code") for p in palette if isinstance(p, dict) and p.get("stitch") is False]
     ns = marked[0] if marked else None
     if len(marked) > 1:
-        problems.append(f'palette marks {len(marked)} colours "stitch": false; at most one may be marked')
+        refuse(
+            "form.no-stitch",
+            f'palette marks {len(marked)} colours "stitch": false; at most one may be marked',
+        )
     if ns is not None and doc.get("schema") != 3:
         # A schema-2 reader would count these cells as stitches: writers MUST NOT, readers refuse.
-        problems.append(
-            f'palette code {ns!r} is "stitch": false, which needs schema 3, not {doc.get("schema")!r}'
+        refuse(
+            "form.no-stitch",
+            f'palette code {ns!r} is "stitch": false, which needs schema 3, not {doc.get("schema")!r}',
         )
     width = doc.get("chart", {}).get("width")
     height = doc.get("chart", {}).get("height")
     rows = doc.get("rows", [])
     if height != len(rows):
-        problems.append(f"chart.height {height} does not match {len(rows)} rows")
+        refuse("form.rows", f"chart.height {height} does not match {len(rows)} rows")
     known = set(seen)
     for y, s in enumerate(rows):
         if not isinstance(s, str) or not ROW_RE.match(s):
-            problems.append(f"row {y} {s!r} is not a run string")
+            refuse("form.rows", f"row {y} {s!r} is not a run string", grid_row=y)
             continue
         total = 0
         for code, n in parse_runs(s):
             if code not in known:
-                problems.append(f"row {y} uses unknown code {code!r}")
+                refuse("form.rows", f"row {y} uses unknown code {code!r}", grid_row=y)
             total += n
         if total != width:
-            problems.append(f"row {y} sums to {total}, not chart.width {width}")
+            refuse("form.rows", f"row {y} sums to {total}, not chart.width {width}", grid_row=y)
         if ns is not None:
             cells_y = [c for c, n in parse_runs(s) for _ in range(n)]
             stitched = [x for x, c in enumerate(cells_y) if c != ns]
             if not stitched:
-                problems.append(f"row {y} has no stitches: every cell is the no-stitch colour {ns!r}")
+                refuse(
+                    "work.row-empty",
+                    f"row {y} has no stitches: every cell is the no-stitch colour {ns!r}",
+                    grid_row=y,
+                )
             elif stitched[-1] - stitched[0] + 1 != len(stitched):
-                problems.append(f"row {y} has a no-stitch cell between stitches (one stitched span per row)")
+                refuse(
+                    "work.row-gap",
+                    f"row {y} has a no-stitch cell between stitches (one stitched span per row)",
+                    grid_row=y,
+                )
     for name, layer in (doc.get("layers") or {}).items():
         lrows = layer.get("rows", [])
         if len(lrows) != len(rows):
-            problems.append(f"layers.{name} has {len(lrows)} rows, chart has {len(rows)}")
+            refuse("form.layers", f"layers.{name} has {len(lrows)} rows, chart has {len(rows)}", layer=name)
         legend = set((layer.get("legend") or {}).keys())
         for y, s in enumerate(lrows):
             if not isinstance(s, str) or not ROW_RE.match(s):
-                problems.append(f"layers.{name} row {y} is not a run string")
+                refuse("form.layers", f"layers.{name} row {y} is not a run string", layer=name)
                 continue
             if sum(n for _, n in parse_runs(s)) != width:
-                problems.append(f"layers.{name} row {y} does not sum to chart.width")
+                refuse("form.layers", f"layers.{name} row {y} does not sum to chart.width", layer=name)
             for code, _ in parse_runs(s):
                 if code not in legend:
-                    problems.append(f"layers.{name} row {y} uses code {code!r} missing from legend")
+                    refuse(
+                        "form.layers",
+                        f"layers.{name} row {y} uses code {code!r} missing from legend",
+                        layer=name,
+                    )
     passes = doc.get("passes")
     if isinstance(passes, list):
         cells = [[c for c, n in parse_runs(s) for _ in range(n)] if isinstance(s, str) else [] for s in rows]
         for i, p in enumerate(passes):
             if not isinstance(p, dict):
-                problems.append(f"passes[{i}] is not an object")
+                refuse("work.passes", f"passes[{i}] is not an object", index=i)
                 continue
             gy = p.get("grid_row")
             if not isinstance(gy, int) or isinstance(gy, bool):
                 gy = None
             runs = p.get("runs")
             if not isinstance(runs, list):
-                problems.append(f"passes[{i}].runs is not a list")
+                refuse("work.passes", f"passes[{i}].runs is not a list", index=i)
                 continue
+            # A run with an `x0` reports this itself, below.
+            placed = any(isinstance(r, dict) and r.get("x0") is not None for r in runs)
+            if gy is not None and not 0 <= gy < len(rows) and not placed:
+                refuse("work.passes", f"passes[{i}].grid_row {gy} is outside the chart's rows", index=i)
             for j, r in enumerate(runs):
                 if not isinstance(r, dict):
-                    problems.append(f"passes[{i}].runs[{j}] is not an object")
+                    refuse("work.passes", f"passes[{i}].runs[{j}] is not an object", index=i)
                     continue
                 if r.get("code") not in known:
-                    problems.append(f"passes[{i}].runs[{j}] uses unknown code {r.get('code')!r}")
+                    refuse(
+                        "work.passes", f"passes[{i}].runs[{j}] uses unknown code {r.get('code')!r}", index=i
+                    )
                     continue
                 if ns is not None and r.get("code") == ns:
-                    problems.append(
-                        f"passes[{i}].runs[{j}] is the no-stitch colour; passes list stitched runs only"
+                    refuse(
+                        "work.passes",
+                        f"passes[{i}].runs[{j}] is the no-stitch colour; passes list stitched runs only",
+                        index=i,
                     )
                     continue
                 count = r.get("count")
                 if not isinstance(count, int) or isinstance(count, bool) or count < 1:
-                    problems.append(f"passes[{i}].runs[{j}].count {count!r} is not a positive integer")
+                    refuse(
+                        "work.passes",
+                        f"passes[{i}].runs[{j}].count {count!r} is not a positive integer",
+                        index=i,
+                    )
                     continue
                 x0 = r.get("x0")
                 if not isinstance(x0, int) or isinstance(x0, bool):
@@ -316,60 +469,70 @@ def validate_document(doc: dict) -> list[str]:
                 # Bound against the row as parsed, not chart.width: a short row with an in-width
                 # pass must report "outside the grid" rather than IndexError on the cell check.
                 if not (0 <= gy < len(cells)) or x0 < 0 or x0 + count > len(cells[gy]):
-                    problems.append(f"passes[{i}].runs[{j}] lies outside the grid")
+                    refuse("work.passes", f"passes[{i}].runs[{j}] lies outside the grid", index=i)
                     continue
                 if any(cells[gy][x] != r["code"] for x in range(x0, x0 + count)):
-                    problems.append(
-                        f"passes[{i}].runs[{j}] does not match the cells at grid_row {gy}, x0 {x0}"
+                    refuse(
+                        "work.passes",
+                        f"passes[{i}].runs[{j}] does not match the cells at grid_row {gy}, x0 {x0}",
+                        index=i,
                     )
     gauge = doc.get("gauge")
     boundary = gauge.get("boundary") if isinstance(gauge, dict) else None
     if boundary is not None:
         if not isinstance(boundary, dict):
-            problems.append("gauge.boundary is not an object")
+            refuse("form.boundary", "gauge.boundary is not an object")
         else:
             if boundary.get("kind") not in BOUNDARY_KINDS:
-                problems.append(
-                    f"gauge.boundary.kind {boundary.get('kind')!r} is not one of {BOUNDARY_KINDS}"
+                refuse(
+                    "form.boundary",
+                    f"gauge.boundary.kind {boundary.get('kind')!r} is not one of {BOUNDARY_KINDS}",
                 )
             chain = boundary.get("chain")
             if isinstance(chain, bool) or not isinstance(chain, int) or chain < 0:
-                problems.append(f"gauge.boundary.chain {chain!r} is not an integer >= 0")
+                refuse("form.boundary", f"gauge.boundary.chain {chain!r} is not an integer >= 0")
             if "color" in boundary and boundary["color"] not in CHAIN_COLORS:
-                problems.append(f"gauge.boundary.color {boundary['color']!r} is not one of {CHAIN_COLORS}")
+                refuse(
+                    "form.boundary",
+                    f"gauge.boundary.color {boundary['color']!r} is not one of {CHAIN_COLORS}",
+                )
     foundation = doc.get("foundation")
     if isinstance(foundation, dict) and isinstance(width, int):
-        chain = foundation.get("chain")
-        into = foundation.get("first_stitch_in", 1)
-        if isinstance(chain, int) and isinstance(into, int) and not isinstance(chain, bool):
+        chain = _whole(foundation.get("chain"))
+        into = foundation.get("first_stitch_in")
+        into = 1 if into is None else _whole(into)
+        if chain is not None and into is not None:  # a value that is no whole number: form.foundation
             first = _pass_1_stitches(doc, width, ns)
             needed = first + into - 1
             if chain < needed:  # row 1 could not be worked: refuse, never warn (#50)
-                problems.append(
+                refuse(
+                    "work.foundation",
                     f"foundation.chain {chain} is shorter than the {needed} chains row 1 needs "
-                    f"({first} stitches in row 1 + first_stitch_in {into} - 1)"
+                    f"({first} stitches in row 1 + first_stitch_in {into} - 1)",
                 )
     chart = doc.get("chart")
     cell = chart.get("cell") if isinstance(chart, dict) else None
     if isinstance(chart, dict) and "cell" in chart:
         if not isinstance(cell, dict):
-            problems.append(f"chart.cell is {type(cell).__name__}, not an object")
+            refuse("form.cell-kind", f"chart.cell is {type(cell).__name__}, not an object")
         elif cell.get("kind") not in CELL_KINDS:
-            problems.append(f"chart.cell.kind {cell.get('kind')!r} is not one of {CELL_KINDS}")
+            refuse("form.cell-kind", f"chart.cell.kind {cell.get('kind')!r} is not one of {CELL_KINDS}")
     kind = cell_kind(doc)
-    if kind != "stitch":
+    if kind != "stitch" and kind in CELL_KINDS:  # an unknown kind is refused above, once
         st = doc.get("stats")
         if isinstance(st, dict):
             for key in ("stitches", "yards_est", "skeins_364yd"):
                 if key in st:
-                    problems.append(f"stats.{key} counts stitches, but chart.cell.kind is {kind!r}")
+                    refuse(
+                        "form.stats", f"stats.{key} counts stitches, but chart.cell.kind is {kind!r}", key=key
+                    )
     written = doc.get("written")
     if written is not None:
         n_passes = len(passes) if isinstance(passes, list) else len(rows)
         if not isinstance(written, list) or not all(isinstance(w, str) for w in written):
-            problems.append("written is not a list of strings")
+            refuse("form.written", "written is not a list of strings")
         elif len(written) != n_passes:
-            problems.append(f"written has {len(written)} entries, the chart has {n_passes} passes")
+            refuse("form.written", f"written has {len(written)} entries, the chart has {n_passes} passes")
     expected = chart_id(
         codes,
         rows,
@@ -380,5 +543,7 @@ def validate_document(doc: dict) -> list[str]:
     )
     actual = doc.get("chart", {}).get("id")
     if actual != expected:
-        problems.append(f"chart.id {actual!r} does not match content ({expected})")
-    return problems
+        refuse("form.id", f"chart.id {actual!r} does not match content ({expected})")
+    _form_findings(doc, refuse)
+    _advice(doc, out)
+    return out
