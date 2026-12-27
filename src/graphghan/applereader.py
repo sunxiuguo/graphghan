@@ -111,6 +111,11 @@ def _row_blocks(text: str) -> list[str]:
     return blocks
 
 
+def _row_number(block: str) -> int:
+    """The number a block's own head prints, for a row the model gave no answer about."""
+    return int(re.search(r"\d+", block)[0])
+
+
 def _code_for(word: str, codes: dict[str, str]) -> str:
     """The code a printed word stands for, the same one all through the document. `codes` holds the
     answers so far, by the word in lower case: two words never share a code (`c1` and `c2`, `White` and
@@ -154,7 +159,8 @@ async def _read_rows(texts: list[str], codes: dict[str, str], progress=None) -> 
             try:
                 got = await session.respond("Transcribe this row:\n" + block, generating=WrittenRow)
             except Exception as e:  # a refusal or a decode failure on one row must not lose the rest
-                rows.append({"row": 0, "page": page_no, "text": block, "runs": [], "error": str(e)[:200]})
+                lost = {"row": _row_number(block), "page": page_no, "text": block, "runs": []}
+                rows.append({**lost, "error": str(e)[:200]})
                 continue
             entry = {
                 "row": int(got.row),

@@ -67,3 +67,7 @@ def test_reads_our_own_pdf_into_a_valid_document():
     assert check_prose(doc) == []
     rows = doc["written_rows"]
     assert len(rows) >= 100 and rows[0]["row"] == 1 and rows[0]["runs"] == [["Y", 176]]
+
+
+def test_a_row_the_model_fails_on_keeps_its_printed_number():
+    assert [ar._row_number(b) for b in ("Row 12 (RS): 9 Y", "R.3: 2 K, 7 W")] == [12, 3]

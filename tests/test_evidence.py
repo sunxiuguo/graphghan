@@ -362,6 +362,7 @@ def test_the_shared_cases_come_out_as_written(case):
         case["row1"],
         ground=case.get("ground"),
         unread=case.get("unread", 0),
+        unread_rows=frozenset(case.get("unread_rows", ())),
     )
     said = [
         {"code": f.code, "where": {k: v for k, v in f.where.items() if k in ("row", "corner", "every_row")}}

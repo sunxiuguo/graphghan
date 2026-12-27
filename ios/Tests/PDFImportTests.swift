@@ -395,6 +395,24 @@ import ProseReaderKit
         #expect(ImportRecord(json: chart.document.ext) == finished)
     }
 
+    /// A row taken as written can make two pieces one chart: what was settled on the second is kept.
+    @Test func aFoldedPieceKeepsWhatWasSettledOnIt() async throws {
+        let base = try await make()
+        let importer = base.importer()
+        let reading = try await readBag(importer, distinctBack: false)
+        let pieced = try #require(reading.pieced)
+        let draft = OutlineDraft(pieced.outline, charts: pieced.charts)
+        let front = ImportRecord(grid: true, check: .finished, rowsChecked: 15, rowsTotal: 15, rowsDisagree: [2], gaugePrinted: false, problem: nil)
+        var back = front
+        back.rowsDisagree = [5]
+        back.rowsAnswered = [5]
+        let manifest = try await importer.savePieced(reading, draft: draft, records: [0: front, 1: back])
+        #expect(manifest.charts.count == 1)
+        let chart = try await base.charts.chart(id: manifest.charts[0].id)
+        let record = try #require(ImportRecord(json: chart.document.ext))
+        #expect(record.rowsDisagree == [2, 5] && record.rowsAnswered == [5] && record.openRows == [2])
+    }
+
     /// Review Focus 1: one chart left and nothing else saves as manifest 1, as a one-chart PDF does.
     @Test func removingAllButOneChartSavesAsToday() async throws {
         let base = try await make()
@@ -702,6 +720,18 @@ import ProseReaderKit
         let question = try #require(checked.questions.rows.first)
         #expect(checked.questions.rows.count == 1 && question.row == 3 && question.asWritten == nil)
         #expect(question.why == "It uses RS, which isn't one of this chart's colours.")
+    }
+
+    /// A row the model failed on comes back as row 0, and its text still says which it is: the row that
+    /// is really gone is the only one asked about.
+    @Test func aRowTheModelFailedOnIsNotCalledMissing() async throws {
+        var doc = Self.chartDocument()
+        let failed = try #require(doc.written_rows?[3])
+        doc.written_rows?[3] = .init(row: 0, page: failed.page, text: "Row 4: 9 A", runs: [], total: nil, error: "refused")
+        doc.written_rows?.remove(at: 8)
+        let importer = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
+        let checked = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
+        #expect(checked.record.rowsDisagree == [9] && checked.record.rowsUnread == 1)
     }
 
     /// How far a check got, as Python counts it: a misread number is no progress, and a gap ends it.

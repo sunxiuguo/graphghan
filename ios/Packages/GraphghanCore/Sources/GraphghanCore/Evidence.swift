@@ -12,12 +12,14 @@ public enum Evidence {
     /// The grid is palette indexes, top row first; the rows are in working order, in the key's `codes`.
     /// `colours` names the picture's own colours for a person. `ground` may be a shaped piece's
     /// background, which no row mentions: it counts as one only when the rows fit better that way.
-    /// `unread` rows are on the pages but were not read.
+    /// `unread` rows are on the pages but were not read; `unreadRows` are the numbers of those whose
+    /// number is known.
     public static func compare(grid: [UInt8], width: Int, height: Int, rows: [RowsChart.Row], codes: [String],
-                               colours: [String], row1: String = "bottom-right", ground: UInt8? = nil, unread: Int = 0) -> Comparison {
+                               colours: [String], row1: String = "bottom-right", ground: UInt8? = nil, unread: Int = 0,
+                               unreadRows: Set<Int> = []) -> Comparison {
         guard !rows.isEmpty, width > 0, height > 0, grid.count == width * height else { return Comparison() }
         let chart = PictureChart(grid: grid, width: width, height: height, codes: codes, colours: colours)
-        var (usable, findings) = chart.usable(rows, unread: unread)
+        var (usable, findings) = chart.usable(rows, unread: unread, unreadRows: unreadRows)
         if let tall = chart.heightQuestion(rows, unread: unread) {
             return Comparison(findings: findings.filter { $0.code == "src.total" } + [tall])
         }
@@ -30,9 +32,6 @@ public enum Evidence {
         guard let stated = best(grounds.map { chart.fit(usable, Layout(corner: row1, turns: true), ground: $0) }), stated.seen > 0 else {
             return Comparison(findings: findings)
         }
-        if stated.ground == nil, let wide = chart.widthQuestion(usable) {
-            return Comparison(findings: findings + [wide])
-        }
         let others = corners.filter { $0 != row1 }
         let layouts = [Layout(corner: row1, turns: true)] + others.map { Layout(corner: $0, turns: true) }
             + ([row1] + others).map { Layout(corner: $0, turns: false) }
@@ -43,6 +42,10 @@ public enum Evidence {
         if likeliest.exact.count * 2 > stated.seen + stated.exact.count {
             return Comparison(findings: findings + chart.wholeQuestions(likeliest, stated: stated, row1: row1),
                               pairing: likeliest.pairing, ground: likeliest.ground)
+        }
+        // Only now: a shaped piece read from the wrong corner has rows of the wrong width too.
+        if stated.ground == nil, let wide = chart.widthQuestion(usable) {
+            return Comparison(findings: findings + [wide])
         }
         let alike = fits.map(\.alike).max() ?? 0
         if alike * 2 < stated.seen {
@@ -117,7 +120,7 @@ struct PictureChart {
     static func words(_ corner: String) -> String { corner.replacingOccurrences(of: "-", with: " ") }
 
     /// The rows that can be laid on a grid at all, once each, and what is wrong with the rest.
-    func usable(_ rows: [RowsChart.Row], unread: Int) -> ([RowsChart.Row], [Finding]) {
+    func usable(_ rows: [RowsChart.Row], unread: Int, unreadRows: Set<Int>) -> ([RowsChart.Row], [Finding]) {
         var findings: [Finding] = []
         var printed: [Int: Int] = [:]
         for r in rows { printed[r.row, default: 0] += 1 }
@@ -128,8 +131,8 @@ struct PictureChart {
                 findings.append(Finding(code: "src.row", message: "Row \(n) is past the picture's \(height) rows.", row: n))
             }
         }
-        let missing = (1...height).filter { printed[$0] == nil }
-        if missing.count > unread {
+        let missing = (1...height).filter { printed[$0] == nil && !unreadRows.contains($0) }
+        if missing.count > unread - unreadRows.count {
             findings += missing.map { Finding(code: "src.row", message: "Row \($0) isn't among the written rows.", row: $0) }
         }
         let single = rows.filter { printed[$0.row] == 1 && (1...height).contains($0.row) }
