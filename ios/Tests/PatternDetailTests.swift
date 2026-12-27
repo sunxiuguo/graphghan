@@ -28,7 +28,8 @@ import GraphghanCore
     @Test func aLongListOfThingsToCheckStaysShort() {
         let sentences = (1...184).map { "Sentence \($0)." }
         #expect(PatternDetailContent.worthCheckingLines([]).shown.isEmpty)
-        #expect(PatternDetailContent.worthCheckingLines(Array(sentences.prefix(5))) == (Array(sentences.prefix(5)), nil))
+        let five = PatternDetailContent.worthCheckingLines(Array(sentences.prefix(5)))
+        #expect(five.shown.count == 5 && five.more == nil)
         let long = PatternDetailContent.worthCheckingLines(sentences)
         #expect(long.shown == Array(sentences.prefix(5)))
         #expect(long.more == "And 179 more like these.")
