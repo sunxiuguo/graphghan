@@ -371,7 +371,8 @@ def import_file(
 def _likely_mistakes(result: ImportResult, doc: dict) -> list[Finding]:
     out = []
     if result.kind in ("raster", "pdf", "raster+rows", "pdf+rows"):  # colours read off a picture of a grid
-        named = {code for r in doc.get("written_rows") or [] for code, _ in r.get("runs") or []}
+        rows = [r for r in doc.get("written_rows") or [] if not r.get("error")]
+        named = {code for r in rows for code, _ in r["runs"]}
         named |= {p["code"] for p in doc.get("palette") or [] if p.get("hex")}
         out += ev.small_colour_warnings(result.grid, result.palette, named)
     gauge, stated = result.meta.get("gauge"), result.meta.get("size_in")

@@ -753,9 +753,10 @@ def test_a_size_is_width_by_height(tmp_path):
     assert importers.import_file(src, prose=prose).findings == []
 
 
-def test_a_row_with_no_runs_at_all_is_left_out_of_every_kind_of_import(tmp_path):
+@pytest.mark.parametrize("runs", [None, 1, [["K"]]])
+def test_an_unread_rows_runs_are_never_looked_at(tmp_path, runs):
     def unread(rows):
-        rows[3] = {"row": 4, "error": "refused", "runs": None}
+        rows[3] = {"row": 4, "error": "refused", "runs": runs}
 
     src, prose = readings(tmp_path, unread)
     result = importers.import_file(src, prose=prose)
