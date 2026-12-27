@@ -62,32 +62,37 @@ jobs:
             done
             xcrun simctl shutdown "$U"
           done
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: look-shots, path: shots, retention-days: 3}
-  release-tests:
+      - name: Pictures
+        if: always()
+        run: |
+          emit() { # prints small copies of the pictures into the log
+            find "$1" -name "$2" | sort | while read -r F; do
+              sips -Z "$3" -s format jpeg -s formatOptions 55 "$F" --out /tmp/e.jpg >/dev/null
+              echo "B64BEGIN ${F#"$1"/}"; base64 -i /tmp/e.jpg | fold -w 3000; echo "B64END"
+            done
+          }
+          emit "$PWD/shots" '*.png' 900
+  compare:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - run: sudo xcode-select -s /Applications/Xcode_27.3.app
       - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with: {cache: true}
-      - name: Packages, optimised
-        if: always()
-        run: |
-          (cd ios/Packages/GraphghanCore && swift test -c release -Xswiftc -enable-testing 2>&1 | tail -n 40; exit "${PIPESTATUS[0]}")
-      - name: ProseReader, debug then optimised
-        if: always()
-        run: |
-          (cd ios/Packages/ProseReader && swift test 2>&1 | tail -n 40; swift test -c release -Xswiftc -enable-testing 2>&1 | tail -n 40; exit "${PIPESTATUS[0]}")
-      - name: App tests, Release
-        if: always()
+      - name: App tests, snapshots compared with the committed references
         run: |
           (cd ios && mise install -q && mise run generate)
-          TEST_RUNNER_GRAPHGHAN_SNAPSHOTS=render TEST_RUNNER_GRAPHGHAN_SNAPSHOT_OUT="$RUNNER_TEMP/snap" \
-          xcodebuild test -project ios/Graphghan.xcodeproj -scheme Graphghan -configuration Release \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath dd ENABLE_TESTABILITY=YES \
-            CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER= DEVELOPMENT_TEAM= 2>&1 | tail -n 90
-          test "${PIPESTATUS[0]}" -eq 0
+          TEST_RUNNER_GRAPHGHAN_SNAPSHOTS=compare xcodebuild test -project ios/Graphghan.xcodeproj -scheme Graphghan \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath dd 2>&1 \
+            | grep -E "per mille|recorded an issue|Recorded new|size .* != |Test run|TEST (SUCC|FAIL)" | sort -u || true
+      - name: Pictures
+        run: |
+          emit() { # prints small copies of the pictures into the log
+            find "$1" -name "$2" | sort | while read -r F; do
+              sips -Z "$3" -s format jpeg -s formatOptions 55 "$F" --out /tmp/e.jpg >/dev/null
+              echo "B64BEGIN ${F#"$1"/}"; base64 -i /tmp/e.jpg | fold -w 3000; echo "B64END"
+            done
+          }
+          emit "$PWD/ios/Tests/__Snapshots__" '*.actual.png' 800
