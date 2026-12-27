@@ -14,6 +14,8 @@ Run this on a device build (`ios/README.md`) before dispatching the TestFlight w
 - [ ] Pinch in on the band, or tap the row number: the whole chart, worked rows solid, row 42 a Heather line. Pinch out or tap again: the band.
 - [ ] Long-press the row number and jump to row 40.
 - [ ] Rotate mid-row; the band takes the trailing column and Back stays reachable.
+- [ ] On an iPad, or in iPhone Mirroring: Close on the Work screen sits clear of the window controls and closes it; resize the window and nothing clips.
+- [ ] iPhone Duo, closed and open: the panel, the band, Back and the capsule are all on screen; tabs and the back button sit on the right edge.
 - [ ] VoiceOver on the panel: it reads "Done with 7 single crochet in Cream", the value is "then 11 Purple", and the rotor offers Back, Jump to row, Jump within row, Choose counting step.
 - [ ] Upgrade in place: install the current TestFlight build, work a few runs, install this build over it, open the project: the cursor and the event log survive and Sessions still adds up.
 
