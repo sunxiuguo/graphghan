@@ -21,6 +21,7 @@
     "schema-unknown": "form.schema",
     "size-too-wide": "form.size",
     "foundation-into-far-away": "work.foundation",
+    "foundation-past-the-largest-number": "work.foundation",
     "pattern-without-a-version": "form.unreadable",
     "passes-one-missing": "work.cover",
     "passes-empty": "work.cover",
@@ -36,6 +37,7 @@
   },
   "opens": {
     "foundation-on-a-tile-chart": [],
+    "rows-with-leading-zeros": [],
     "passes-without-x0": [],
     "passes-without-grid-row": [],
     "passes-without-direction": [],
@@ -69,6 +71,13 @@
     "stats-size": [
       "self.stats"
     ],
+    "stats-size-of-three": [
+      "self.stats"
+    ],
+    "stats-colour-changes-false": [
+      "self.stats"
+    ],
+    "stats-size-without-a-gauge-that-gives-one": [],
     "stats-colour-changes": [
       "self.stats"
     ]
@@ -86,6 +95,7 @@
     "rows-too-many": [
       "form.entries"
     ],
+    "rows-whole-number-float": [],
     "rows-from-row-58": [],
     "rows-schema": [
       "form.schema"

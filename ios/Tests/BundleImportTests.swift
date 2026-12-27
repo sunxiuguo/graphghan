@@ -79,6 +79,11 @@ import GraphghanCore
         let manifest = try JSONDecoder().decode(PatternManifest.self, from: Data(contentsOf: url))
         #expect(await harness.model.worthChecking(manifest).isEmpty)
 
+        // The chart the screen has loaded is compared before the library holds it.
+        let shown = try Chart.load(TestFixtures.pieces("charts/final-sc/chart.json"))
+        #expect(await harness.model.worthChecking(manifest, shown: shown).count == 1)
+        #expect(await harness.model.charts.hasChart(id: shown.document.chart.id) == false)
+
         _ = try await harness.model.charts.store(TestFixtures.pieces("charts/final-sc/chart.json"))
         for name in ["strip", "fin", "strap"] {
             _ = try await harness.model.rows.store(TestFixtures.pieces("pieces/\(name).rows.json"))

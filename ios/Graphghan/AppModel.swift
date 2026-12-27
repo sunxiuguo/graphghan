@@ -246,9 +246,12 @@ final class AppModel {
 
     /// Where a pattern contradicts itself (#265), as sentences for its screen. It reads the charts and
     /// written rows already on the phone and downloads nothing: a pattern from a file has all of them.
-    func worthChecking(_ manifest: PatternManifest) async -> [String] {
-        let (charts, rows) = await documents(of: manifest)
-        return await Task.detached { Agreement.sentences(manifest: manifest, charts: charts, rows: rows) }.value
+    /// `shown` is the chart its screen has loaded, which the library may not hold yet.
+    func worthChecking(_ manifest: PatternManifest, shown: Chart? = nil) async -> [String] {
+        let (stored, rows) = await documents(of: manifest)
+        var charts = shown.map { [$0.document.chart.id: $0] } ?? [:]
+        charts.merge(stored) { _, stored in stored }
+        return await Task.detached { [charts] in Agreement.sentences(manifest: manifest, charts: charts, rows: rows) }.value
     }
 
     /// How a pattern's pieces go together (#271), for the assembly part of a project's screen.

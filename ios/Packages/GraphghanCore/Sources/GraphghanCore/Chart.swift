@@ -144,6 +144,8 @@ public struct Chart: Sendable {
         let g = document.gauge
         let w = Double(width) / (g.stitches / g.over.value)
         let h = Double(height) / (g.rows / g.over.value)
+        // A gauge can be so small or so large that no number holds the size.
+        guard w.isFinite, h.isFinite else { return nil }
         return FinishedSize(width: (w * 10).rounded() / 10, height: (h * 10).rounded() / 10, unit: g.over.unit)
     }
 
@@ -227,8 +229,11 @@ public struct Chart: Sendable {
             let y1 = document.techniqueStart == "bottom" ? height - 1 : 0
             let first = Chart.pass1Stitches(noStitchIndex: noStitchIndex, width: width, passes: document.passes, y1Runs: runsByRow[y1])
             let into = foundation.firstStitchIn ?? 1
-            let needed = first &+ into &- 1  // `into` is whatever the file says: compared before it is added
-            guard into <= foundation.chain, foundation.chain >= needed else { throw ChartError.foundationTooShort(chain: foundation.chain, needed: needed) }
+            // `into` is whatever the file says, from 1 up: past the largest number, no chain is enough.
+            let (needed, tooMany) = first.addingReportingOverflow(into - 1)
+            guard !tooMany, foundation.chain >= needed else {
+                throw ChartError.foundationTooShort(chain: foundation.chain, needed: tooMany ? .max : needed)
+            }
         }
         if let written = document.written {
             let passCount = document.passes?.arrayValue?.count ?? height
@@ -278,7 +283,9 @@ public struct Chart: Sendable {
             var total = 0
             for r in runsRaw {
                 guard let count = r.objectValue?["count"]?.intValue, count <= width else { return width }
-                total += count
+                let (sum, overflow) = total.addingReportingOverflow(count)  // a count may be below zero here
+                guard !overflow else { return width }
+                total = sum
             }
             return total
         }

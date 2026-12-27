@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from graphghan import publish
+from graphghan import export, publish
+from graphghan.bundle import bundle_files
 from graphghan.pattern import load_design, load_pattern
 
 FIX = Path(__file__).parent / "fixtures" / "minimal"
@@ -113,3 +114,39 @@ def test_render_published_leaves_the_tree_alone_when_a_build_fails(tmp_path):
         p.relative_to(d).as_posix(): p.read_bytes() for p in sorted((d / "dist").rglob("*")) if p.is_file()
     }
     assert after == before
+
+
+def contradict(monkeypatch, gauge):
+    """`chart_json` gives this gauge's chart a stitch count that isn't its grid's."""
+    real = export.chart_json
+
+    def chart_json(a, meta, gauge_key, report, variant="final"):
+        doc = real(a, meta, gauge_key, report, variant)
+        if gauge_key == gauge:
+            doc["stats"]["stitches"] += 1
+        return doc
+
+    monkeypatch.setattr(export, "chart_json", chart_json)
+
+
+def test_render_published_leaves_the_tree_alone_when_a_chart_contradicts_itself(tmp_path, monkeypatch):
+    d = copy_minimal(tmp_path)
+    meta, design = load_pattern(d), load_design(d)
+    publish.render_published(d, meta, design)
+    before = {p: p.read_bytes() for p in (d / "dist").rglob("*") if p.is_file()}
+    contradict(monkeypatch, "square")  # the second [publish] entry
+    with pytest.raises(ValueError, match="stitches"):
+        publish.render_published(d, meta, design)
+    assert {p: p.read_bytes() for p in (d / "dist").rglob("*") if p.is_file()} == before
+
+
+def test_a_committed_chart_that_contradicts_itself_is_not_shipped(tmp_path):
+    d = copy_minimal(tmp_path)
+    publish.render_published(d, load_pattern(d), load_design(d))
+    assert bundle_files(d)
+    for path in (d / "dist").rglob("chart.json"):
+        doc = json.loads(path.read_text())
+        doc["stats"]["stitches"] += 1
+        path.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="stitches"):
+        bundle_files(d)

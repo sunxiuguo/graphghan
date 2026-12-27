@@ -9,7 +9,7 @@ because nothing in the document says which part is the mistake. Run them on a do
 from __future__ import annotations
 
 import re
-from collections import Counter
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 
 from .chartdoc import (
@@ -84,8 +84,12 @@ def _misnumbered(rows: list[_Numbered]) -> list[int]:
         sections[-1].append(row)
     out = []
     for section in sections:
-        votes = Counter(o for o in {r.low for r in section} | {0} for r in section if r.allows(o))
-        most = max(votes.values(), default=0)
+        # The rows that allow an offset are those that begin at or before it, less those that end
+        # before it: counted in two sorted lists, because a file may hold 100,000 rows.
+        lows = sorted(r.low for r in section if r.low <= r.high)
+        highs = sorted(r.high for r in section if r.low <= r.high)
+        votes = {o: bisect_right(lows, o) - bisect_left(highs, o) for o in {r.low for r in section} | {0}}
+        most = max(votes.values())
         best = [o for o, n in votes.items() if n == most]
         usual = best[0] if len(best) == 1 else 0
         out += [r.index for r in section if not r.allows(usual)]
@@ -203,8 +207,14 @@ def _changes_agree(stated, grid: dict) -> bool:
     return (
         _near(stated.get("mean", grid["mean"]), grid["mean"], ROUNDING)
         and _near(stated.get("max", grid["max"]), grid["max"])
-        and stated.get("per_row", grid["per_row"]) == grid["per_row"]
+        and _each_near(stated.get("per_row", grid["per_row"]), grid["per_row"])
     )
+
+
+def _each_near(stated, wanted: list[int]) -> bool:
+    if not isinstance(stated, list) or len(stated) != len(wanted):
+        return False
+    return all(_near(v, n) for v, n in zip(stated, wanted, strict=True))
 
 
 def _by_colour_agrees(stated, grid: dict[str, int]) -> bool:
@@ -290,9 +300,22 @@ def _name(entry: dict) -> str:
     return entry.get("label") or f"Row {entry['from']}"
 
 
-def unread_totals(texts: list[str]) -> int:
-    """How many of these lines end with no total to compare."""
-    return sum(bool(t.strip()) and printed_total(t) is None for t in texts)
+def uncompared_written(doc: dict) -> int:
+    """How many of a chart's written rows had no total that could be compared with its grid."""
+    lines = [t for t in doc.get("written") or [] if t.strip()]
+    try:
+        sequence(doc)
+    except UnsupportedTechnique:
+        return len(lines)
+    return sum(not _comparable(printed_total(t), cell_kind(doc)) for t in lines)
+
+
+def uncompared_rows(doc: dict) -> int:
+    """The same for a written-rows document: a total needs the entry's own `count` to compare with."""
+    return sum(
+        bool(e["text"].strip()) and (e.get("count") is None or printed_total(e["text"]) is None)
+        for e in doc["rows"]
+    )
 
 
 def manifest_asks(entry: dict, doc: dict) -> list[Finding]:

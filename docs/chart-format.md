@@ -311,7 +311,7 @@ A piece that is not a grid: `pieces/<piece-id>.rows.json`.
   (§Joins). It is not in the id.
 - `id` is `"sha256:" + hex(sha256(canonical))` over `{"rows": [each entry's from, to, text, count,
   code, repeat]}` with the chart id's serialisation rules. Titles, palette names and notes are not
-  in it. An absent optional key is left out of its entry. Writers MUST NOT write null for one; readers
+  in it. An absent optional key is left out of its entry. A whole number is written as one: `6.0` is hashed as `6`. Writers MUST NOT write null for one; readers
   read it as absent, in the id too.
 - `schema/rows.schema.json` is the schema.
 

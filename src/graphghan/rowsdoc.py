@@ -22,9 +22,13 @@ def _canonical(obj) -> bytes:
 
 
 def rows_id(entries: list[dict]) -> str:
-    """The document's id: its rows, not its titles. An absent or null key stays absent."""
-    rows = [{k: e[k] for k in _ID_KEYS if e.get(k) is not None} for e in entries]
+    """The document's id: its rows, not its titles. An absent or null key stays absent, and 6.0 is 6."""
+    rows = [{k: _plain(e[k]) for k in _ID_KEYS if e.get(k) is not None} for e in entries]
     return "sha256:" + hashlib.sha256(_canonical({"rows": rows})).hexdigest()
+
+
+def _plain(v):
+    return int(v) if isinstance(v, float) and v.is_integer() else v
 
 
 def _is_int(v) -> bool:
@@ -123,7 +127,7 @@ def total_rows(doc: dict) -> int | None:
 
 
 def _all_counted(doc: dict) -> bool:
-    return all("count" in e for e in doc["rows"])
+    return all(e.get("count") is not None for e in doc["rows"])
 
 
 def total_stitches(doc: dict) -> int | None:
@@ -138,7 +142,7 @@ def stitches_before(doc: dict, row: int) -> int | None:
         return None
     total = 0
     for e in doc["rows"]:
-        last = e.get("to", row - 1)
+        last = row - 1 if e.get("to") is None else e["to"]
         n = max(0, min(last, row - 1) - e["from"] + 1)
         total += n * e["count"]
     return total
@@ -152,12 +156,12 @@ def pass_at(doc: dict, row: int) -> dict | None:
         end = e.get("to")
         if row < e["from"] or (end is not None and row > end):
             continue
-        k = row - e["from"] + 1
+        k = int(row - e["from"] + 1)
         if end is None:
             label = f"{e['label']} ({k})"
         elif end == e["from"]:
             label = e["label"]
         else:
-            label = f"{e['label']} ({k} of {end - e['from'] + 1})"
+            label = f"{e['label']} ({k} of {int(end - e['from'] + 1)})"
         return {"label": label, "text": e["text"], "count": e.get("count"), "code": e.get("code"), "entry": i}
     return None

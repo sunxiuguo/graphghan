@@ -44,7 +44,7 @@ struct PatternDetailView: View {
                 let m = try await model.manifest(for: entry.slug, path: entry.manifest)
                 manifest = m
                 if let c = m.defaultChart { chart = try? await model.browseChart(manifest: m, chart: c) }
-                worthChecking = await model.worthChecking(m)
+                worthChecking = await model.worthChecking(m, shown: chart)
             } catch { loadError = "Connect to the internet to open a pattern for the first time." }
         }
     }
