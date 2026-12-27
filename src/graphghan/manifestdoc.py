@@ -31,10 +31,12 @@ def pieces(doc: dict) -> list[dict]:
         ]
     out = []
     for p in doc["pieces"]:
-        q = {"id": p["id"], "title": p["title"], "make": p.get("make", 1), "pages": p.get("pages", [])}
-        if "chart" in p:
+        # A null key reads as an absent one, as the Swift reader reads it.
+        make = 1 if p.get("make") is None else int(p["make"])
+        q = {"id": p["id"], "title": p["title"], "make": make, "pages": p.get("pages") or []}
+        if p.get("chart") is not None:
             q["chart"] = p["chart"]
-        if "rows" in p:
+        if p.get("rows") is not None:
             q["rows"] = p["rows"]
             q["rows_id"] = p.get("rows_id")
         out.append(q)

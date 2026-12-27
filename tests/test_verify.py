@@ -30,6 +30,7 @@ SCHEMA_CANNOT_SAY = {
     "passes-second-half-unplaced",
     "passes-run-too-long",
     "foundation-into-far-away",
+    "foundation-past-the-largest-number",
 }
 
 

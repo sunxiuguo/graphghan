@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
-from .agreement import chart_asks, manifest_asks, rows_asks, unread_totals
+from .agreement import chart_asks, manifest_asks, rows_asks, uncompared_rows, uncompared_written
 from .chartdoc import chart_findings, passes_are_placed
 from .findings import Finding
 from .manifestdoc import manifest_findings
@@ -212,7 +212,7 @@ def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
     refused = _refuses(findings)
     written = doc.get("written")
     if isinstance(written, list) and written:
-        out += _unread(written, refused)
+        out += _unread(len(written), len(written) if refused else uncompared_written(doc))
     if doc.get("stats") and refused:
         out.append(
             NotChecked("self.stats", "The listed counts and size weren't compared: a problem comes first.")
@@ -220,12 +220,11 @@ def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
     return out
 
 
-def _unread(texts: list, refused: bool) -> list[NotChecked]:
-    """The written words nobody compared: what the stitches in them say, and the totals not found."""
+def _unread(rows: int, silent: int) -> list[NotChecked]:
+    """The written words nobody compared: what the stitches in them say, and `silent` rows' totals."""
     out = [NotChecked("self.written", "The words of the written rows weren't read.")]
-    silent = len(texts) if refused else unread_totals(texts)
     if silent:
-        out.append(NotChecked("self.count", f"{silent} of {len(texts)} written rows had no total compared."))
+        out.append(NotChecked("self.count", f"{silent} of {rows} written rows had no total compared."))
     return out
 
 
@@ -259,7 +258,7 @@ def verify_rows(doc: dict) -> Report:
     entries = doc.get("rows") if isinstance(doc.get("rows"), list) else []
     not_checked = [NotChecked("src.compare", SOURCE_NOT_COMPARED)]
     if entries:
-        not_checked += _unread([e.get("text", "") if isinstance(e, dict) else "" for e in entries], refused)
+        not_checked += _unread(len(entries), len(entries) if refused else uncompared_rows(doc))
     return Report("rows", _string(doc.get("id")), findings, ROWS_CODES, tuple(not_checked))
 
 

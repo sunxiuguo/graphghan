@@ -11,7 +11,7 @@ import shutil
 from pathlib import Path
 
 from . import grid as gr
-from .export import chart_json, write_dist
+from .export import chart_json, checked_chart_json, write_dist
 
 TOP_LEVEL_FILES = ("chart.json", "chart.png", "preview.png", "preview-grid.png", "written-rows.txt")
 
@@ -43,9 +43,14 @@ def published(meta, design) -> list[tuple[str, str]]:
 def render_published(pattern_dir: str | Path, meta, design) -> list[dict]:
     d = Path(pattern_dir)
     entries = published(meta, design)
-    # Build every chart before touching the tree, so a design that raises half way through
-    # leaves the committed dist/ exactly as it was.
-    built = [(variant, gauge, *design.build(gauge, variant)) for variant, gauge in entries]
+    # Build and check every chart before touching the tree, so a design that raises half way
+    # through, or a chart that is refused, leaves the committed dist/ exactly as it was.
+    built = []
+    for variant, gauge in entries:
+        g, report = design.build(gauge, variant)
+        gr.set_gauge(meta.gauges.get(gauge, gauge))
+        checked_chart_json(g.a, meta, gauge, report, variant)
+        built.append((variant, gauge, g, report))
     charts = d / "dist" / "charts"
     if charts.exists():
         shutil.rmtree(charts)
