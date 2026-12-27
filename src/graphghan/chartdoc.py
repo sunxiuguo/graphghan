@@ -384,6 +384,53 @@ def _advice(doc: dict, out: list[Finding]) -> None:
         out.append(Finding("work.order", message, "info"))
 
 
+KNOWN_TECHNIQUES = ("rows", "rounds", "c2c", "tunisian")
+
+
+def _likely(doc: dict) -> list[Finding]:
+    """What is probably a slip in a chart nothing refuses (#266). Likely, so it is for a person to look at."""
+    out: list[Finding] = []
+
+    def warn(code: str, message: str, **where) -> None:
+        out.append(Finding(code, message, "warn", "likely", where))
+
+    ns = no_stitch_code(doc)
+    colours = [p for p in doc["palette"] if p["code"] != ns]
+    seen: dict[str, dict] = {}
+    for p in colours:
+        other = seen.setdefault(p["hex"].lower(), p)
+        if other is not p:
+            message = f"{other['name']} ({other['code']}) and {p['name']} ({p['code']}) are the same colour, {p['hex']}"
+            warn("odd.colour-twice", message, codes=[other["code"], p["code"]])
+    spans, used = [], set()
+    for text in doc["rows"]:
+        x, worked = 0, []
+        for code, n in parse_runs(text):
+            if code != ns:
+                used.add(code)
+                worked += [x, x + n]
+            x += n
+        spans.append((worked[0], worked[-1]))
+    for p in colours:
+        if p["code"] not in used:
+            warn("odd.colour-unused", f"no stitch uses {p['name']} ({p['code']})", codes=[p["code"]])
+    # Worked on the diagonal, or round and round, a grid row does not hang from the one below it.
+    in_rows = doc["technique"].get("type") in ("rows", "tunisian")
+    for y in range(1, len(spans) if in_rows else 0):
+        (lo, hi), (below_lo, below_hi) = spans[y - 1], spans[y]
+        if hi <= below_lo or below_hi <= lo:
+            message = f"grid rows {y - 1} and {y} share no column, so one hangs from nothing"
+            warn("odd.row-apart", message, grid_row=y - 1)
+    typ = doc["technique"].get("type")
+    if typ not in KNOWN_TECHNIQUES and typ.lower() in KNOWN_TECHNIQUES:
+        warn(
+            "odd.technique",
+            f"technique {typ!r} is read as unknown; {typ.lower()!r} is the known one",
+            key="type",
+        )
+    return out
+
+
 def _cells(row: str) -> list[str]:
     """The row's cells, as far as a chart may be wide."""
     return list(islice((c for c, n in parse_runs(row) for _ in range(n)), MAX_SIDE))
@@ -742,5 +789,7 @@ def chart_findings(doc: dict) -> list[Finding]:
     # Only over a document nothing above refused: counting stitches in a broken grid proves nothing.
     if not out and isinstance(passes, list):
         _cover(doc, refuse)
+    if not out:
+        out += _likely(doc)
     _advice(doc, out)
     return out
