@@ -24,6 +24,10 @@ LINES = [
     ("Row 3 8 white, (2 sc, inc) x 3", None, None),
     ("ch 1, turn, 6 sc [6]. Check the alignment.", None, None),
     ("dc in row 4: 3 sc (3 dc)", None, None),
+    ("Row 4: (inc, 1 sc) x (3)", (4, 4), None),
+    ("Row 4: *sc, inc* (18)", (4, 4), (18, "")),
+    ("Row 4: 1 black, 3 box (4)", (4, 4), (4, "")),
+    ("(6)" + " " * 20_000 + "x", None, None),
     ("", None, None),
 ]
 
@@ -67,6 +71,48 @@ def test_the_sentences_name_the_row_and_both_sides():
         "The words for Row 2 are labelled R 4.",
         "Row 2's words end with a total of 9, but the chart has 5 stitches there.",
     ]
+
+
+def labelled(*labels):
+    """The shaped chart's five rows, labelled so."""
+    doc = shaped()
+    doc["written"] = [f"{label}: work it" for label in labels]
+    return [f.where["index"] for f in agreement.chart_asks(doc)]
+
+
+def rows_of(*entries):
+    """A written-rows document's `(from, to, label)` entries."""
+    return {"rows": [{"label": "", "from": a, "to": b, "text": f"{t}: 6 sc"} for a, b, t in entries]}
+
+
+def asked(doc):
+    return [f.where["index"] for f in agreement.rows_asks(doc)]
+
+
+def test_a_pattern_may_number_its_rows_from_anywhere():
+    assert labelled("Row 58", "Row 59", "Row 60", "Row 61", "Row 62") == []
+    assert labelled("Row 58", "Row 59", "Row 61", "Row 61", "Row 62") == [2]
+    assert labelled("Row 58", "Rows 59-61", "Rows 59-61", "Rows 59-61", "Row 62") == []
+    assert labelled("Row 2", "Rows 3-5", "Rows 3-5", "Rows 3-5", "Row 6") == []
+    assert labelled("Rows 1-5", "Rows 1-5", "Rows 1-5", "Rows 1-5", "Rows 1-5") == []
+    assert labelled("Row 1", "Rows 2-3", "Rows 2-3", "Rows 2-3", "Row 5") == [3]
+
+
+def test_rows_in_ranges_keep_the_patterns_numbering():
+    assert asked(rows_of((1, 1, "R 2"), (2, 26, "R 3 - R 27"), (27, 27, "R 28"))) == []
+    assert asked(rows_of((1, 1, "R 1"), (2, 20, "R 2 - R 26"), (21, 26, "R 2 - R 26"))) == []
+    assert asked(rows_of((1, 1, "R 1"), (2, 26, "R 2 - R 20"), (27, 27, "R 27"))) == [1]
+    assert asked(rows_of((1, 1, "R 1"), (2, None, "R 2"))) == []
+
+
+def test_a_section_that_starts_again_at_1_has_its_own_numbering():
+    sections = [(10 * s + k, 10 * s + k, f"Row {k}") for s in range(3) for k in range(1, 11)]
+    assert asked(rows_of(*sections)) == []
+    sections[14] = (15, 15, "Row 9")
+    assert asked(rows_of(*sections)) == [14]
+    # A border of one round after the last row, but not a list printed backwards.
+    assert asked(rows_of((1, 1, "Row 1"), (2, 2, "Row 2"), (3, 3, "Row 3"), (4, 4, "Rnd 1"))) == []
+    assert asked(rows_of((1, 1, "Row 3"), (2, 2, "Row 2"), (3, 3, "Row 1"))) == [0, 2]
 
 
 def test_a_total_of_stitches_is_not_compared_with_a_grid_of_blocks():

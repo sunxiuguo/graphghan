@@ -161,9 +161,10 @@ public struct Chart: Sendable {
 
     init(document: ChartDocument, verifyID: Bool) throws {
         guard document.schema == 2 || document.schema == 3 else { throw ChartError.unsupportedSchema(document.schema) }
-        // The schema's minimum is 1 for both; an empty grid would divide by zero in the size and
-        // strip math and index nothing safely.
-        guard document.chart.width >= 1, document.chart.height >= 1 else {
+        // An empty grid would divide by zero in the size and strip math and index nothing safely; one
+        // with a side of more than 10,000 (70 feet of stitches) is no blanket, and asks for the memory.
+        let sides = 1 ... 10_000
+        guard sides.contains(document.chart.width), sides.contains(document.chart.height) else {
             throw ChartError.invalidSize(width: document.chart.width, height: document.chart.height)
         }
         guard document.palette.count <= 255 else { throw ChartError.tooManyColors(document.palette.count) }
@@ -198,7 +199,7 @@ public struct Chart: Sendable {
             var runs: [GridRun] = []
             for (code, count) in parsed {
                 guard let ci = index[code] else { throw ChartError.unknownCode(row: y, code: code) }
-                guard x + count <= width else { throw ChartError.rowSum(row: y, got: parsed.reduce(0) { $0 + $1.count }, expected: width) }
+                guard count <= width - x else { throw ChartError.rowSum(row: y, got: parsed.reduce(0) { $0 &+ $1.count }, expected: width) }
                 for i in 0..<count { cells[y * width + x + i] = UInt8(ci) }
                 runs.append(GridRun(colorIndex: ci, count: count, x0: x))
                 x += count
@@ -225,8 +226,9 @@ public struct Chart: Sendable {
             // and a shaped row 1 is its stitches, not the chart's width (spec §5.1).
             let y1 = document.techniqueStart == "bottom" ? height - 1 : 0
             let first = Chart.pass1Stitches(noStitchIndex: noStitchIndex, width: width, passes: document.passes, y1Runs: runsByRow[y1])
-            let needed = first + (foundation.firstStitchIn ?? 1) - 1
-            guard foundation.chain >= needed else { throw ChartError.foundationTooShort(chain: foundation.chain, needed: needed) }
+            let into = foundation.firstStitchIn ?? 1
+            let needed = first &+ into &- 1  // `into` is whatever the file says: compared before it is added
+            guard into <= foundation.chain, foundation.chain >= needed else { throw ChartError.foundationTooShort(chain: foundation.chain, needed: needed) }
         }
         if let written = document.written {
             let passCount = document.passes?.arrayValue?.count ?? height
@@ -275,7 +277,7 @@ public struct Chart: Sendable {
             guard let runsRaw = list[0].objectValue?["runs"]?.arrayValue, !runsRaw.isEmpty else { return width }
             var total = 0
             for r in runsRaw {
-                guard let count = r.objectValue?["count"]?.intValue else { return width }
+                guard let count = r.objectValue?["count"]?.intValue, count <= width else { return width }
                 total += count
             }
             return total

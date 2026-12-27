@@ -19,11 +19,15 @@
     "foundation-first-stitch-a-string": "form.foundation",
     "palette-name-empty": "form.palette",
     "schema-unknown": "form.schema",
+    "size-too-wide": "form.size",
+    "foundation-into-far-away": "work.foundation",
+    "pattern-without-a-version": "form.unreadable",
     "passes-one-missing": "work.cover",
     "passes-empty": "work.cover",
     "passes-part-of-a-row": "work.cover",
     "passes-a-row-twice": "work.cover",
     "passes-a-pass-with-no-runs": "work.passes",
+    "passes-x0-far-away": "work.passes",
     "passes-run-too-long": "work.passes",
     "passes-wrong-colour-unplaced": "work.passes",
     "passes-second-half-unplaced": "work.passes",
@@ -54,6 +58,7 @@
       "self.count"
     ],
     "written-from-row-58": [],
+    "written-from-row-58-in-ranges": [],
     "written-without-totals": [],
     "stats-stitches": [
       "self.stats"
@@ -78,6 +83,10 @@
     "rows-total": [
       "self.count"
     ],
+    "rows-too-many": [
+      "form.entries"
+    ],
+    "rows-from-row-58": [],
     "rows-schema": [
       "form.schema"
     ]
@@ -103,6 +112,18 @@
     ],
     "manifest-id": [
       "form.manifest"
+    ],
+    "manifest-no-default": [
+      "form.manifest"
+    ],
+    "manifest-piece-id": [
+      "form.pieces"
+    ],
+    "manifest-copies": [
+      "form.pieces"
+    ],
+    "manifest-piece-without-a-title": [
+      "form.unreadable"
     ],
     "manifest-no-pieces": [
       "form.pieces"

@@ -24,9 +24,10 @@ public enum Agreement {
         "^\\s*\(row)\\.?\\s*([0-9]{1,9})(?:\\s*(?:-|–|—|to)\\s*(?:\(row)\\.?\\s*)?([0-9]{1,9}))?\\s*(?:[(\\[][^)\\]]*[)\\]]\\s*)*:")
     private static let passLabelRe = expression("^\\s*\(row)\\.?\\s*([0-9]{1,9})")
     private static let cellWords: Set<String> = ["box", "boxes", "square", "squares", "block", "blocks", "tile", "tiles"]
-    /// A total closes the text: "(189 sts)", "[25]", "(14 boxes).".
+    /// A total closes the text: "(189 sts)", "[25]", "(14 boxes).". "(sc, inc) x (3)" is how often, not
+    /// how many.
     private static let totalRe = expression(
-        "[(\\[]\\s*([0-9]{1,9})\\s*(stitches|stitch|sts|st|squares|square|blocks|block|boxes|tiles|box|tile)?\\s*[)\\]]\\s*\\.?\\s*$")
+        "(?<![\\s)][x×]\\s)(?<![\\s)][x×])[(\\[]\\s*([0-9]{1,9})\\s*(stitches|stitch|sts|st|squares|square|blocks|block|boxes|tiles|box|tile)?\\s*[)\\]]\\s*\\.?\\s*$")
     /// Readers round a half differently (1.25 is 1.3 here and 1.2 in Python).
     private static let rounding = 0.15
 
@@ -48,7 +49,9 @@ public enum Agreement {
 
     /// The total a line of row text ends with, and the word it counts in ("" for a bare number).
     static func printedTotal(_ text: String) -> (count: Int, word: String)? {
-        guard let g = groups(totalRe, in: text), let count = g[1].flatMap({ Int($0) }) else { return nil }
+        // Looked for near the end only: a line of ten thousand spaces is not a total.
+        let end = String(text.trimmingCharacters(in: .whitespacesAndNewlines).suffix(60))
+        guard let g = groups(totalRe, in: end), let count = g[1].flatMap({ Int($0) }) else { return nil }
         return (count, (g[2] ?? "").lowercased())
     }
 
@@ -61,16 +64,39 @@ public enum Agreement {
         ((groups(labelRe, in: text)?.first ?? nil) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: ":").union(.whitespacesAndNewlines))
     }
 
-    /// The rows whose printed number is off, given each row's offset from where it stands. A pattern
-    /// may number its rows from anywhere, so the commonest offset is its own numbering; with no single
-    /// commonest one, the rows are taken to count from where they stand.
-    private static func misnumbered(_ offsets: [(index: Int, offset: Int)]) -> [Int] {
-        var counts: [Int: Int] = [:]
-        for o in offsets { counts[o.offset, default: 0] += 1 }
-        let most = counts.values.max() ?? 0
-        let commonest = counts.filter { $0.value == most }.map(\.key)
-        let usual = commonest.count == 1 ? commonest[0] : 0
-        return offsets.filter { $0.offset != usual }.map(\.index)
+    /// A labelled row: where it is listed, what its label says, and the least and the most the pattern's
+    /// own numbering can be ahead of the listed place for the label to be right.
+    private struct Numbered {
+        let index: Int
+        let label: (first: Int, last: Int)
+        let low: Int
+        let high: Int
+        func allows(_ offset: Int) -> Bool { low <= offset && offset <= high }
+    }
+
+    /// The rows whose printed number is off. A pattern may number its rows from anywhere, so the offset
+    /// the most rows allow is its own numbering; where several do as well, the rows are taken to count
+    /// from where they stand. A section that starts again at 1 has a numbering of its own.
+    private static func misnumbered(_ rows: [Numbered]) -> [Int] {
+        var sections: [[Numbered]] = [[]]
+        for (i, row) in rows.enumerated() {
+            if i > 0, row.label.first == 1, row.label != rows[i - 1].label, startsAgain(rows, at: i) { sections.append([]) }
+            sections[sections.count - 1].append(row)
+        }
+        return sections.flatMap { section -> [Int] in
+            let votes = Set(section.map(\.low) + [0]).map { offset in (offset: offset, count: section.filter { $0.allows(offset) }.count) }
+            let most = votes.map(\.count).max() ?? 0
+            let best = votes.filter { $0.count == most }
+            let usual = best.count == 1 ? best[0].offset : 0
+            return section.filter { !$0.allows(usual) }.map(\.index)
+        }
+    }
+
+    /// Whether the rows count up from this 1. When it is the last, whether they counted up to it: rows
+    /// listed backwards end at 1 too.
+    private static func startsAgain(_ rows: [Numbered], at i: Int) -> Bool {
+        if i + 1 < rows.count { return rows[i + 1].allows(rows[i].low) }
+        return i >= 2 && rows[i - 1].allows(rows[i - 2].low)
     }
 
     // MARK: a chart
@@ -89,7 +115,7 @@ public enum Agreement {
             guard let label = passes?[i].label, !label.isEmpty else { return "Row \(i + 1)" }
             return label
         }
-        var blank: [Finding] = [], miscounted: [Finding] = [], offsets: [(index: Int, offset: Int)] = []
+        var blank: [Finding] = [], miscounted: [Finding] = [], numbered: [Numbered] = []
         for (i, text) in written.enumerated() {
             guard !isBlank(text) else {
                 blank.append(Finding(code: "self.text", message: "\(name(i)) has no instructions written for it."))
@@ -97,7 +123,7 @@ public enum Agreement {
             }
             guard let pass = passes?[i] else { continue }
             if let printed = rowNumber(text), let own = groups(passLabelRe, in: pass.label)?[1].flatMap({ Int($0) }) {
-                offsets.append((i, printed.first <= own && own <= printed.last ? 0 : printed.first - own))
+                numbered.append(Numbered(index: i, label: printed, low: printed.first - own, high: printed.last - own))
             }
             // Stitch words and bare numbers count stitches, which a grid of anything else does not give.
             if let total = printedTotal(text), chart.cellKind == .stitch || cellWords.contains(total.word), abs(total.count - pass.cells) > slack {
@@ -105,7 +131,7 @@ public enum Agreement {
                     "\(name(i))'s words end with a total of \(total.count), but the chart has \(pass.cells) \(chart.cellKind.nounPlural) there."))
             }
         }
-        let numbers = misnumbered(offsets).map {
+        let numbers = misnumbered(numbered).map {
             Finding(code: "self.row-number", message: "The words for \(name($0)) are labelled \(label(of: written[$0])).")
         }
         return blank + numbers + miscounted
@@ -214,7 +240,7 @@ public enum Agreement {
 
     /// The same for a written-rows document, whose entries carry their own `count`.
     public static func findings(rows document: RowsDocument) -> [Finding] {
-        var blank: [Finding] = [], miscounted: [Finding] = [], offsets: [(index: Int, offset: Int)] = []
+        var blank: [Finding] = [], miscounted: [Finding] = [], numbered: [Numbered] = []
         func name(_ i: Int) -> String {
             let entry = document.entries[i]
             return entry.label.isEmpty ? "Row \(entry.from)" : entry.label
@@ -225,15 +251,17 @@ public enum Agreement {
                 continue
             }
             if let printed = rowNumber(entry.text) {
-                let inside = entry.from <= printed.first && printed.first <= (entry.to ?? .max)
-                offsets.append((i, inside ? 0 : printed.first - entry.from))
+                let low = printed.first - entry.from
+                // "R 2 - R 26:" has to reach the entry's last row; "R 2:" only says where it starts.
+                let high = printed.last > printed.first ? printed.last - (entry.to ?? entry.from) : low
+                numbered.append(Numbered(index: i, label: printed, low: low, high: high))
             }
             if let total = printedTotal(entry.text), let count = entry.count, total.count != count {
                 miscounted.append(Finding(code: "self.count", message:
                     "\(name(i))'s words end with a total of \(total.count), but it is listed with \(count) stitches."))
             }
         }
-        let numbers = misnumbered(offsets).map {
+        let numbers = misnumbered(numbered).map {
             Finding(code: "self.row-number", message: "The words for \(name($0)) are labelled \(label(of: document.entries[$0].text)).")
         }
         return blank + numbers + miscounted

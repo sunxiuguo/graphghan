@@ -193,7 +193,8 @@ public struct WorkSequence: Sendable {
     /// The leftmost grid column of each run of an explicit pass. A run says where it is with `x0`;
     /// one that does not starts where the run before it ended, and the pass's first at the edge of
     /// the row's stitches its direction begins from. Nil where the pass does not say enough. Mirrors
-    /// graphghan.chartdoc.run_columns. `&+` because an `x0` is whatever the file says.
+    /// graphghan.chartdoc.run_columns. `&+` and `&-` because an `x0` is whatever the
+    /// file says, and a wrapped one is off the grid too.
     static func columns(of pass: Pass, in chart: Chart) -> [Int?] {
         guard let y = pass.gridRow else { return pass.runs.map(\.x0) }
         let stitched = chart.runsByRow[y].filter { chart.isStitched(colorIndex: $0.colorIndex) }
@@ -205,7 +206,7 @@ public struct WorkSequence: Sendable {
         case nil: at = nil
         }
         return pass.runs.map { run in
-            let x0 = run.x0 ?? at.map { pass.direction == .rtl ? $0 - run.count : $0 }
+            let x0 = run.x0 ?? at.map { pass.direction == .rtl ? $0 &- run.count : $0 }
             if let x0, let direction = pass.direction { at = direction == .rtl ? x0 : x0 &+ run.count }
             return x0
         }

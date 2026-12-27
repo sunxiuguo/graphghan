@@ -233,7 +233,7 @@ def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternRe
         return PatternReport(None, tuple(findings), (), PATTERN_CODES, ())
 
     def look(path, verify, stated_id) -> Report | None:
-        if not isinstance(path, str) or path not in documents:
+        if path not in documents:
             message = f"the pattern names the file {path}, which is not there"
             findings.append(Finding("form.file", message, where={"path": path}))
             return None
@@ -244,19 +244,19 @@ def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternRe
             findings.append(Finding("form.id", message, where={"path": path}))
         return report
 
-    for entry in manifest.get("charts") or []:
-        report = look(entry.get("path"), verify_chart, entry.get("id"))
+    for entry in manifest["charts"]:
+        report = look(entry["path"], verify_chart, entry["id"])
         # Another chart's numbers differ for a reason already given.
-        if report is not None and not report.refused and report.id == entry.get("id"):
+        if report is not None and not report.refused and report.id == entry["id"]:
             findings.extend(manifest_asks(entry, documents[entry["path"]]))
     pieces = manifest.get("pieces") or []
     for piece in pieces:
-        if "rows" in piece and "chart" not in piece:
+        if piece.get("rows") is not None and piece.get("chart") is None:
             look(piece["rows"], verify_rows, piece.get("rows_id"))
 
-    not_checked = []
+    not_checked = [NotChecked("form.file", "Nothing looked for the preview pictures the pattern names.")]
     steps = manifest.get("assembly") or []
-    if steps or len(pieces) > 1 or any(p.get("make", 1) != 1 for p in pieces):
+    if steps or len(pieces) > 1 or any((p.get("make") or 1) != 1 for p in pieces):
         pages = [str(n) for step in steps for n in step.get("pages") or []]
         where = (
             f" See page{'s' if len(pages) > 1 else ''} {', '.join(pages)} of the pattern." if pages else ""

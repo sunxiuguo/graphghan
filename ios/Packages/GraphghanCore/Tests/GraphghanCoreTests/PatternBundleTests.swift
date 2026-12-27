@@ -250,7 +250,7 @@ import Testing
         .badArchive(.unsafeName("../x")), .badArchive(.corrupt("a")), .badArchive(.entryTooLarge("a", 1)),
         .badArchive(.duplicateName("a")),
         .noManifest, .badManifest("x"), .unsupportedManifestSchema(2), .badPatternID("X"),
-        .noCharts, .duplicateChartPath("p"), .missingFile("p"), .unusablePath("p"),
+        .noCharts, .duplicateChartPath("p"), .defaultCharts(0), .defaultCharts(2), .badPieceID(piece: "X"), .missingFile("p"), .unusablePath("p"),
         .invalidChart(path: "p", reason: "r", code: "form.rows"), .chartIDMismatch(path: "p", expected: "a", found: "b"),
     ])
     func everyRefusalHasASentence(error: BundleError) {

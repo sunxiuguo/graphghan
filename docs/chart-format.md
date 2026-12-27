@@ -309,7 +309,8 @@ A piece that is not a grid: `pieces/<piece-id>.rows.json`.
 - A pass is one row: an entry from 27 to 86 is 60 passes, each labelled `R 27 - 86 (k of 60)`.
 - `id` is `"sha256:" + hex(sha256(canonical))` over `{"rows": [each entry's from, to, text, count,
   code, repeat]}` with the chart id's serialisation rules. Titles, palette names and notes are not
-  in it. An absent optional key is left out of its entry, never written as null.
+  in it. An absent optional key is left out of its entry. Writers MUST NOT write null for one; readers
+  read it as absent, in the id too.
 - `schema/rows.schema.json` is the schema.
 
 Derived numbers: `total_rows` is the last entry's `to`, absent when the piece is open-ended.
@@ -536,13 +537,13 @@ first problem that refuses, and the error's `code` gives its code; `Agreement` r
 | `form.stats` | refuse (Python) | `stats` counts stitches on a chart whose cell is not a stitch |
 | `form.written` | refuse | `written` is not one string per pass |
 | `form.id` | refuse | an id does not match the content, or the manifest lists a file under another id |
-| `form.unreadable` | refuse | the file is not the kind of document it should be: a part of it has the wrong type |
+| `form.unreadable` | refuse | the file is not the kind of document it should be: a key every reader needs is missing or has the wrong type |
 | `form.archive` | refuse (Swift) | the `.graphghan` file is not a zip the reader opens |
 | `form.file` | refuse | the manifest, or a file it names, is not there |
 | `form.manifest` | refuse | the manifest's id, its default chart or a path in it is unusable, or it lists no charts and no pieces |
 | `form.pieces` | refuse | `pieces` or `assembly` breaks a rule of §Pattern manifest |
 | `form.entries` | refuse | a written-rows entry breaks a rule of §Written-rows document |
-| `form.schema`, `form.size`, `form.limits` | refuse | an unknown schema number, an empty grid, or more than 255 colours |
+| `form.schema`, `form.size`, `form.limits` | refuse | an unknown schema number; an empty grid, or a side longer than 10,000; more than 255 colours |
 | `work.row-empty` | refuse | a grid row has no stitches |
 | `work.row-gap` | refuse | a grid row has a no-stitch cell between stitches |
 | `work.foundation` | refuse | the foundation is too short for row 1, on a chart whose cell is a stitch |
@@ -562,10 +563,12 @@ How the `self.*` checks read a line of row text, so that both readers read it al
 
 - A row number counts only as a label with a colon: `Row 3 (RS):`, `R 57 [←]:`, `R 2 - R 26:`. It is
   compared with the number in the pass's own `label`. A pattern may number its rows from anywhere: when
-  every label is off by the same amount, nothing is said.
+  every label is off by the same amount, nothing is said. Rows that count up again from 1 are a section
+  with its own numbering. A range (`R 2 - R 26:`) is right for every row it covers.
 - A total closes the text, in brackets: `(189 sts)`, `[25]`, `(14 boxes)`. A bare number or a stitch
   word is compared only where a cell is a stitch. When `gauge.boundary.counts_as_stitch` is true a
-  total one more or one less than the pass is no mistake.
+  total one more or one less than the pass is no mistake. Brackets after an `x` say how often, not how
+  many: `(sc, inc) x (3)` has no total.
 - A size or a mean is compared to within 0.15, because readers round a half differently. Yarn
   estimates are not compared: no grid gives one.
 

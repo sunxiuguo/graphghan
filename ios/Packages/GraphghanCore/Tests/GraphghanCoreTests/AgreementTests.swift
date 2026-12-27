@@ -18,6 +18,10 @@ import Testing
         Line(text: "Row 3 8 white, (2 sc, inc) x 3", number: nil, total: nil, word: nil),
         Line(text: "ch 1, turn, 6 sc [6]. Check the alignment.", number: nil, total: nil, word: nil),
         Line(text: "dc in row 4: 3 sc (3 dc)", number: nil, total: nil, word: nil),
+        Line(text: "Row 4: (inc, 1 sc) x (3)", number: [4, 4], total: nil, word: nil),
+        Line(text: "Row 4: *sc, inc* (18)", number: [4, 4], total: 18, word: ""),
+        Line(text: "Row 4: 1 black, 3 box (4)", number: [4, 4], total: 4, word: ""),
+        Line(text: "(6)" + String(repeating: " ", count: 20_000) + "x", number: nil, total: nil, word: nil),
         Line(text: "", number: nil, total: nil, word: nil),
     ]
 
@@ -25,6 +29,24 @@ import Testing
         #expect(Agreement.rowNumber(line.text).map { [$0.first, $0.last] } == line.number)
         #expect(Agreement.printedTotal(line.text)?.count == line.total)
         #expect(Agreement.printedTotal(line.text)?.word == line.word)
+    }
+
+    /// The entries that are asked about, in a document of `(from, to, label)` entries of 6 stitches.
+    static func asked(_ entries: [(Int, Int?, String)]) throws -> [String] {
+        let rows = entries.map { RowsDocument.Entry(label: "R \($0.0)", from: $0.0, to: $0.1, text: "\($0.2): 6 sc", count: nil, code: nil, repeatText: nil) }
+        let document = RowsDocument(id: "", title: "", palette: [], entries: rows, pages: [], notes: [])
+        return Agreement.findings(rows: document).map(\.message)
+    }
+
+    /// `tests/test_agreement.py` has the same lists.
+    @Test func aPatternKeepsItsOwnNumbering() throws {
+        #expect(try Self.asked([(1, 1, "R 2"), (2, 26, "R 3 - R 27"), (27, 27, "R 28")]).isEmpty)
+        #expect(try Self.asked([(1, 1, "R 1"), (2, 20, "R 2 - R 26"), (21, 26, "R 2 - R 26")]).isEmpty)
+        #expect(try Self.asked([(1, 1, "R 1"), (2, 26, "R 2 - R 20"), (27, 27, "R 27")]) == ["The words for R 2 are labelled R 2 - R 20."])
+        #expect(try Self.asked([(1, 1, "R 1"), (2, nil, "R 2")]).isEmpty)
+        #expect(try Self.asked((0 ..< 30).map { ($0 + 1, $0 + 1, "Row \($0 % 10 + 1)") }).isEmpty)
+        #expect(try Self.asked([(1, 1, "Row 1"), (2, 2, "Row 2"), (3, 3, "Row 3"), (4, 4, "Rnd 1")]).isEmpty)
+        #expect(try Self.asked([(1, 1, "Row 3"), (2, 2, "Row 2"), (3, 3, "Row 1")]).count == 2)
     }
 
     @Test func goodChartsAgreeWithThemselves() throws {

@@ -71,6 +71,17 @@ def second_half_unplaced(listed):
     return listed[:2] + [first, second] + listed[3:]
 
 
+def far_away(listed):
+    """`x0` as low as a 64-bit number goes. The run after it is placed from there."""
+    first, *rest = listed[2]["runs"]  # right to left
+    listed[2]["runs"] = [
+        {**first, "x0": -(2**63)},
+        {"code": rest[0]["code"], "count": rest[0]["count"]},
+        *rest[1:],
+    ]
+    return listed
+
+
 def wrong_colour_unplaced(listed):
     listed[0]["runs"] = [{"code": "B", "count": 14}]  # row 1 is all A
     return listed
@@ -109,6 +120,12 @@ BROKEN = {
     ),
     "palette-name-empty": (setter("palette", 1, "name", ""), "form.palette"),
     "schema-unknown": (setter("schema", 99), "form.schema"),
+    "size-too-wide": (setter("chart", "width", 2**62), "form.size"),
+    "foundation-into-far-away": (
+        setter("foundation", {"chain": 15, "first_stitch_in": 2**63 - 1}),
+        "work.foundation",
+    ),
+    "pattern-without-a-version": (lambda doc: doc["pattern"].pop("version"), "form.unreadable"),
     "passes-one-missing": (passes(lambda listed: listed[:-1]), "work.cover"),
     "passes-empty": (passes(lambda listed: []), "work.cover"),
     "passes-part-of-a-row": (passes(part_of_a_row), "work.cover"),
@@ -117,6 +134,7 @@ BROKEN = {
         passes(lambda listed: listed + [{"label": "Finish off", "runs": []}]),
         "work.passes",
     ),
+    "passes-x0-far-away": (passes(far_away), "work.passes"),
     # On no row, wherever the pass is. The count is one a reader must not add to.
     "passes-run-too-long": (
         passes(lambda listed: [{"label": "Row 1", "runs": [{"code": "A", "count": 2**62}]}] + listed[1:]),
@@ -183,6 +201,12 @@ SHAPED_OPENS = {
         lambda doc: rewrite(doc, lambda k, text: text.replace(f"R {k}:", f"R {57 + k}:")),
         [],
     ),
+    "written-from-row-58-in-ranges": (
+        lambda doc: rewrite(
+            doc, lambda k, text: f"{['R 58', *['R 59 - R 61'] * 3, 'R 62'][k - 1]}:{text.partition(':')[2]}"
+        ),
+        [],
+    ),
     "written-without-totals": (lambda doc: rewrite(doc, lambda k, text: text[: text.rindex("[")]), []),
     "stats-stitches": (setter("stats", "stitches", 1), ["self.stats"]),
     "stats-counts": (setter("stats", "counts", {"A": 20, "B": 4}), ["self.stats"]),
@@ -210,6 +234,11 @@ ROWS = {
         ["self.row-number"],
     ),
     "rows-total": (texts("ch 7, 6 sc [6]", "ch 1, turn, 6 sc [8]", "ch 1, turn, 6 sc [6]"), ["self.count"]),
+    "rows-too-many": (
+        lambda doc: (texts("6 sc", "6 sc", "6 sc")(doc), setter("rows", 2, "to", 2**63 - 1)(doc)),
+        ["form.entries"],
+    ),
+    "rows-from-row-58": (texts("R 58: 6 sc", "R 59 - R 61: 6 sc", "R 62: 6 sc"), []),
     "rows-schema": (setter("schema", 99), ["form.schema"]),
 }
 
@@ -228,6 +257,10 @@ MANIFESTS = {
     "manifest-missing-file": (setter("pieces", 1, "rows", "pieces/gone.rows.json"), ["form.file"]),
     "manifest-schema": (setter("schema", 99), ["form.schema"]),
     "manifest-id": (setter("id", "Pieces Basic"), ["form.manifest"]),
+    "manifest-no-default": (setter("charts", 0, "default", False), ["form.manifest"]),
+    "manifest-piece-id": (setter("pieces", 1, "id", "The Strip"), ["form.pieces"]),
+    "manifest-copies": (setter("pieces", 1, "make", 2**62), ["form.pieces"]),
+    "manifest-piece-without-a-title": (lambda doc: doc["pieces"][1].pop("title"), ["form.unreadable"]),
     "manifest-no-pieces": (setter("pieces", []), ["form.pieces"]),
 }
 

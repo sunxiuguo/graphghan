@@ -47,9 +47,9 @@ def test_id_leaves_out_titles_and_absent_keys():
     a = doc()
     b = doc(piece={"title": "Something else"}, notes=[{"title": "", "text": "x"}])
     assert a["id"] == b["id"]
-    # an absent key is left out, never null: the same entry with "code": None is a different id
+    # A null reads as an absent key, as the Swift reader reads it, so the id is the same (#265).
     withnull = [dict(ENTRIES[1], code=None)]
-    assert rowsdoc.rows_id([ENTRIES[1]]) != rowsdoc.rows_id(withnull)
+    assert rowsdoc.rows_id([ENTRIES[1]]) == rowsdoc.rows_id(withnull)
 
 
 def test_totals():

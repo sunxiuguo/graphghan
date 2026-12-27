@@ -10,11 +10,14 @@ import hashlib
 import json
 import math
 import re
+from itertools import islice
 
 from .findings import Finding
+from .shape import Each, Maybe, misfit
 
 RUN_RE = re.compile(r"(\d+)([A-Za-z]{1,3})")
-ROW_RE = re.compile(r"^(\d+[A-Za-z]{1,3})+$")
+# No real run needs ten digits, and Python takes no number of thousands of them.
+ROW_RE = re.compile(r"^([0-9]{1,9}[A-Za-z]{1,3})+$")
 CODE_RE = re.compile(r"^[A-Za-z]{1,3}$")
 HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -31,6 +34,9 @@ CELL_KINDS = ("stitch", "block", "tile", "motif", "pair")
 # cell in one byte).
 SCHEMAS = (2, 3)
 MAX_COLORS = 255
+# Per side. A blanket of 10,000 stitches is 70 feet wide; a file that says more is no blanket, and a
+# reader that believed it would ask for the memory.
+MAX_SIDE = 10_000
 
 # What `gauge.stitches` and `gauge.rows` count, and the technique values a reader acts on. These
 # enums are closed: a value outside one is refused, never read as the default (#65, #263).
@@ -347,8 +353,9 @@ def _advice(doc: dict, out: list[Finding]) -> None:
         out.append(Finding("work.order", message, "info"))
 
 
-def _cells(row) -> list[str]:
-    return [c for c, n in parse_runs(row) for _ in range(n)] if isinstance(row, str) else []
+def _cells(row: str) -> list[str]:
+    """The row's cells, as far as a chart may be wide."""
+    return list(islice((c for c, n in parse_runs(row) for _ in range(n)), MAX_SIDE))
 
 
 def _index(v) -> int | None:
@@ -428,15 +435,47 @@ def passes_per_row(doc: dict) -> int:
     return n if isinstance(n, int) and not isinstance(n, bool) and n >= 1 else 1
 
 
+_OWN_WORDS = ("author", "license", "dedication", "quote", "url", "craft", "language")
+# What the Swift reader decodes before any rule runs. The parts with rules of their own (`gauge`,
+# `technique`, `passes`, `foundation`, `chart.cell`) are refused by those, with their own codes.
+CHART_SHAPE = {
+    "schema": "whole",
+    "pattern": {"id": "text", "title": "text", "version": "text", **dict.fromkeys(_OWN_WORDS, Maybe("text"))},
+    "chart": {
+        "id": "text",
+        "width": "whole",
+        "height": "whole",
+        "variant": Maybe("text"),
+        "gauge_key": Maybe("text"),
+    },
+    "generator": Maybe({"name": Maybe("text"), "version": Maybe("text")}),
+    "palette": [
+        {
+            "code": "text",
+            "name": "text",
+            "hex": "text",
+            "yarn": Maybe(Each("text")),
+            "thread": Maybe({"system": "text", "number": "text"}),
+            "use": Maybe("text"),
+            "symbol": Maybe("text"),
+            "stitch": Maybe("true or false"),
+        }
+    ],
+    "rows": ["text"],
+    "layers": Maybe(Each({"legend": Each("text"), "rows": ["text"]})),
+    "instructions": Maybe([{"title": "text", "text": "text"}]),
+    "written": Maybe(["text"]),
+}
+GAUGE_WORDS = dict.fromkeys(("stitch", "hook", "yarn_weight", "stitch_name"), Maybe("text"))
+
+
 def _unreadable(doc) -> str | None:
     """Why this JSON is no chart document at all: nothing past the first wrong type means anything."""
-    if not isinstance(doc, dict):
-        return f"the document is {type(doc).__name__}, not an object"
-    for key, wanted in (("chart", dict), ("palette", list), ("rows", list)):
-        if not isinstance(doc.get(key), wanted):
-            kind = "an object" if wanted is dict else "a list"
-            return f"{key} is {type(doc.get(key)).__name__}, not {kind}"
-    return None
+    wrong = misfit(doc, CHART_SHAPE)
+    for key, words in (("gauge", GAUGE_WORDS), ("foundation", {"note": Maybe("text")})):
+        if wrong is None and isinstance(doc.get(key), dict):
+            wrong = misfit(doc[key], words, key)
+    return wrong
 
 
 def validate_document(doc: dict) -> list[str]:
@@ -492,8 +531,9 @@ def chart_findings(doc: dict) -> list[Finding]:
     width = doc.get("chart", {}).get("width")
     height = doc.get("chart", {}).get("height")
     rows = doc.get("rows", [])
-    if any(isinstance(n, int) and n < 1 for n in (width, height)):
-        refuse("form.size", f"chart is {width} x {height}; a grid has at least one row and one column")
+    if not all(1 <= n <= MAX_SIDE for n in (width, height)):
+        refuse("form.size", f"chart is {width} x {height}; a side is 1 to {MAX_SIDE} long")
+        return out
     if height != len(rows):
         refuse("form.rows", f"chart.height {height} does not match {len(rows)} rows")
     known = set(seen)
@@ -509,7 +549,7 @@ def chart_findings(doc: dict) -> list[Finding]:
         if total != width:
             refuse("form.rows", f"row {y} sums to {total}, not chart.width {width}", grid_row=y)
         if ns is not None:
-            cells_y = [c for c, n in parse_runs(s) for _ in range(n)]
+            cells_y = _cells(s)
             stitched = [x for x, c in enumerate(cells_y) if c != ns]
             if not stitched:
                 refuse(
@@ -610,7 +650,8 @@ def chart_findings(doc: dict) -> list[Finding]:
                 # pass must report "outside the grid" rather than IndexError on the cell check.
                 if x0 < 0 or x0 + r["count"] > len(row):
                     refuse("work.passes", f"passes[{i}].runs[{j}] lies outside the grid", index=i)
-                elif any(c != r["code"] for c in row[x0 : x0 + r["count"]]):
+                    break  # what follows may be placed from here
+                if any(c != r["code"] for c in row[x0 : x0 + r["count"]]):
                     refuse(
                         "work.passes",
                         f"passes[{i}].runs[{j}] does not match the cells at grid_row {gy}, x0 {x0}",

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from dataclasses import dataclass
 
 from .chartdoc import (
     UnsupportedTechnique,
@@ -31,11 +32,13 @@ LABEL_RE = re.compile(
 PASS_LABEL_RE = re.compile(rf"\s*{_ROW}\.?\s*([0-9]{{1,9}})", re.IGNORECASE)
 STITCH_WORDS = ("st", "sts", "stitch", "stitches")
 CELL_WORDS = ("box", "boxes", "square", "squares", "block", "blocks", "tile", "tiles")
-# A total closes the text: "(189 sts)", "[25]", "(14 boxes)."
+# A total closes the text: "(189 sts)", "[25]", "(14 boxes).". "(sc, inc) x (3)" is how often, not how many.
 TOTAL_RE = re.compile(
-    rf"[(\[]\s*([0-9]{{1,9}})\s*({'|'.join(sorted(STITCH_WORDS + CELL_WORDS, key=len, reverse=True))})?\s*[)\]]\s*\.?\s*$",
+    rf"(?<![\s)][x×]\s)(?<![\s)][x×])[(\[]\s*([0-9]{{1,9}})\s*({'|'.join(sorted(STITCH_WORDS + CELL_WORDS, key=len, reverse=True))})?\s*[)\]]\s*\.?\s*$",
     re.IGNORECASE,
 )
+# How far from the end a total is looked for: a line of ten thousand spaces is not a total.
+TOTAL_REACH = 60
 # Readers round a half differently (1.25 is 1.2 here and 1.3 on the phone).
 ROUNDING = 0.15
 
@@ -52,18 +55,49 @@ def row_number(text: str) -> tuple[int, int] | None:
 
 def printed_total(text: str) -> tuple[int, str] | None:
     """The total a line of row text ends with, and the word it counts in ("" for a bare number)."""
-    m = TOTAL_RE.search(text)
+    m = TOTAL_RE.search(text.rstrip()[-TOTAL_REACH:])
     return (int(m[1]), (m[2] or "").lower()) if m else None
 
 
-def _misnumbered(offsets: dict[int, int]) -> list[int]:
-    """The rows whose printed number is off, given each row's offset from where it stands. A pattern
-    may number its rows from anywhere, so the commonest offset is its own numbering; with no single
-    commonest one, the rows are taken to count from where they stand."""
-    ranked = Counter(offsets.values()).most_common(2)
-    steady = len(ranked) == 1 or (len(ranked) == 2 and ranked[0][1] > ranked[1][1])
-    usual = ranked[0][0] if ranked and steady else 0
-    return [i for i, offset in offsets.items() if offset != usual]
+@dataclass(frozen=True)
+class _Numbered:
+    """A labelled row: where it is listed, what its label says, and the least and the most the
+    pattern's own numbering can be ahead of the listed place for the label to be right."""
+
+    index: int
+    label: tuple[int, int]
+    low: int
+    high: int
+
+    def allows(self, offset: int) -> bool:
+        return self.low <= offset <= self.high
+
+
+def _misnumbered(rows: list[_Numbered]) -> list[int]:
+    """The rows whose printed number is off. A pattern may number its rows from anywhere, so the offset
+    the most rows allow is its own numbering; where several do as well, the rows are taken to count
+    from where they stand. A section that starts again at 1 has a numbering of its own."""
+    sections: list[list[_Numbered]] = [[]]
+    for i, row in enumerate(rows):
+        if i and row.label[0] == 1 and row.label != rows[i - 1].label and _starts_again(rows, i):
+            sections.append([])
+        sections[-1].append(row)
+    out = []
+    for section in sections:
+        votes = Counter(o for o in {r.low for r in section} | {0} for r in section if r.allows(o))
+        most = max(votes.values(), default=0)
+        best = [o for o, n in votes.items() if n == most]
+        usual = best[0] if len(best) == 1 else 0
+        out += [r.index for r in section if not r.allows(usual)]
+    return out
+
+
+def _starts_again(rows: list[_Numbered], i: int) -> bool:
+    """Whether the rows count up from this 1. When it is the last, whether they counted up to it: rows
+    listed backwards end at 1 too."""
+    if i + 1 < len(rows):
+        return rows[i + 1].allows(rows[i].low)
+    return i >= 2 and rows[i - 1].allows(rows[i - 2].low)
 
 
 def _noun(kind: str) -> str:
@@ -91,7 +125,7 @@ def _written_asks(doc: dict) -> list[Finding]:
     kind = cell_kind(doc)
     slack = 1 if _chain_counts(doc) else 0
     names = [(p and p["label"]) or f"Row {i + 1}" for i, p in enumerate(passes)]
-    offsets, blank, miscounted = {}, [], []
+    numbered, blank, miscounted = [], [], []
     for i, (text, p) in enumerate(zip(written, passes, strict=True)):
         if not text.strip():
             blank.append(_ask("self.text", f"{names[i]} has no instructions written for it.", index=i))
@@ -101,7 +135,7 @@ def _written_asks(doc: dict) -> list[Finding]:
         label, own = row_number(text), PASS_LABEL_RE.match(p["label"])
         if label and own:
             k = int(own[1])
-            offsets[i] = 0 if label[0] <= k <= label[1] else label[0] - k
+            numbered.append(_Numbered(i, label, label[0] - k, label[1] - k))
         total = printed_total(text)
         cells = sum(r["count"] for r in p["runs"])
         if _comparable(total, kind) and abs(total[0] - cells) > slack:
@@ -109,7 +143,7 @@ def _written_asks(doc: dict) -> list[Finding]:
             miscounted.append(_ask("self.count", message, index=i))
     misnumbered = [
         _ask("self.row-number", f"The words for {names[i]} are labelled {_label(written[i])}.", index=i)
-        for i in _misnumbered(offsets)
+        for i in _misnumbered(numbered)
     ]
     return blank + misnumbered + miscounted
 
@@ -222,7 +256,7 @@ def chart_asks(doc: dict) -> list[Finding]:
 
 def rows_asks(doc: dict) -> list[Finding]:
     """The same for a written-rows document, whose entries carry their own `count`."""
-    offsets, blank, miscounted = {}, [], []
+    numbered, blank, miscounted = [], [], []
     entries = doc["rows"]
     for i, e in enumerate(entries):
         text, name = e["text"], e.get("label") or f"Row {e['from']}"
@@ -231,10 +265,12 @@ def rows_asks(doc: dict) -> list[Finding]:
             continue
         label = row_number(text)
         if label:
-            inside = e["from"] <= label[0] and (e.get("to") is None or label[0] <= e["to"])
-            offsets[i] = 0 if inside else label[0] - e["from"]
+            low = label[0] - e["from"]
+            # "R 2 - R 26:" has to reach the entry's last row; "R 2:" only says where it starts.
+            reach = label[1] - (e.get("to") or e["from"]) if label[1] > label[0] else low
+            numbered.append(_Numbered(i, label, low, reach))
         total = printed_total(text)
-        if total and "count" in e and total[0] != e["count"]:
+        if total and e.get("count") is not None and total[0] != e["count"]:
             message = (
                 f"{name}'s words end with a total of {total[0]}, but it is listed with {e['count']} stitches."
             )
@@ -245,7 +281,7 @@ def rows_asks(doc: dict) -> list[Finding]:
             f"The words for {_name(entries[i])} are labelled {_label(entries[i]['text'])}.",
             index=i,
         )
-        for i in _misnumbered(offsets)
+        for i in _misnumbered(numbered)
     ]
     return blank + misnumbered + miscounted
 

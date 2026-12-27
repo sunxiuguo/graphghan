@@ -11,6 +11,7 @@ import json
 
 from .chartdoc import CODE_RE
 from .findings import Finding
+from .shape import Maybe, misfit
 
 ROWS_SCHEMA = 1
 _ID_KEYS = ("from", "to", "text", "count", "code", "repeat")
@@ -21,8 +22,8 @@ def _canonical(obj) -> bytes:
 
 
 def rows_id(entries: list[dict]) -> str:
-    """The document's id: its rows, not its titles. An absent key stays absent, never null."""
-    rows = [{k: e[k] for k in _ID_KEYS if k in e} for e in entries]
+    """The document's id: its rows, not its titles. An absent or null key stays absent."""
+    rows = [{k: e[k] for k in _ID_KEYS if e.get(k) is not None} for e in entries]
     return "sha256:" + hashlib.sha256(_canonical({"rows": rows})).hexdigest()
 
 
@@ -30,26 +31,27 @@ def _is_int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
-def _unreadable(doc) -> str | None:
-    """Why this JSON is no written-rows document at all: a part of it has the wrong type."""
-    if not isinstance(doc, dict):
-        return f"the document is {type(doc).__name__}, not an object"
-    if not isinstance(doc.get("palette") or [], list):
-        return f"palette is {type(doc['palette']).__name__}, not a list"
-    if not isinstance(doc.get("rows"), list):
-        return f"rows is {type(doc.get('rows')).__name__}, not a list"
-    for i, e in enumerate(doc["rows"]):
-        if not isinstance(e, dict):
-            return f"rows[{i}] is not an object"
-        for key in ("from", "to", "count"):
-            if (key in e or key == "from") and not _is_int(e.get(key)):
-                return f"rows[{i}].{key} {e.get(key)!r} is not a whole number"
-        for key in ("label", "text", "code", "repeat"):
-            if key in e and not isinstance(e[key], str):
-                return f"rows[{i}].{key} {e[key]!r} is not text"
-        if "text" not in e:
-            return f"rows[{i}] has no text"
-    return None
+ROWS_SHAPE = {
+    "schema": "whole",
+    "id": "text",
+    "piece": {"title": "text"},
+    "palette": Maybe([{"code": "text", "name": "text", "hex": "text"}]),
+    "rows": [
+        {
+            "label": "text",
+            "from": "whole",
+            "to": Maybe("whole"),
+            "text": "text",
+            "count": Maybe("whole"),
+            "code": Maybe("text"),
+            "repeat": Maybe("text"),
+        }
+    ],
+    "source": Maybe({"pages": Maybe(["whole"])}),
+    "notes": Maybe([{"title": "text", "text": "text"}]),
+}
+# No piece has a million rows, or a row a million stitches: past that a reader may not add them up.
+MOST = 1_000_000
 
 
 def validate_rows_document(doc: dict) -> list[str]:
@@ -64,7 +66,7 @@ def rows_findings(doc: dict) -> list[Finding]:
     def refuse(code: str, message: str, **where) -> None:
         out.append(Finding(code, message, where=where))
 
-    unreadable = _unreadable(doc)
+    unreadable = misfit(doc, ROWS_SHAPE)
     if unreadable is not None:
         refuse("form.unreadable", unreadable)
         return out
@@ -74,7 +76,7 @@ def rows_findings(doc: dict) -> list[Finding]:
     if not entries:
         refuse("form.entries", "rows is empty")
         return out
-    codes = [p.get("code") for p in doc.get("palette") or [] if isinstance(p, dict)]
+    codes = [p["code"] for p in doc.get("palette") or []]
     expected = 1
     for i, e in enumerate(entries):
         start, end = e["from"], e.get("to")
@@ -83,7 +85,7 @@ def rows_findings(doc: dict) -> list[Finding]:
             refuse("form.entries", message, index=i)
             return out
         if end is None:
-            if "repeat" not in e:
+            if e.get("repeat") is None:
                 refuse("form.entries", f"rows[{i}] has no `to` and no `repeat`", index=i)
             elif i != len(entries) - 1:
                 refuse("form.entries", f"rows[{i}] is open-ended; only the last entry may be", index=i)
@@ -91,12 +93,18 @@ def rows_findings(doc: dict) -> list[Finding]:
         elif end < start:
             refuse("form.entries", f"rows[{i}].to {end!r} is before its `from` {start}", index=i)
             return out
+        elif end > MOST:
+            refuse("form.entries", f"rows[{i}].to {end!r} is more rows than a piece can have", index=i)
+            return out
         else:
             expected = end + 1
-        if "count" in e and e["count"] < 1:
-            refuse("form.entries", f"rows[{i}].count {e['count']!r} is not a positive integer", index=i)
-        if "code" in e and (not CODE_RE.match(e["code"]) or e["code"] not in codes):
-            refuse("form.entries", f"rows[{i}] uses code {e['code']!r}, which is not in the palette", index=i)
+        count, code = e.get("count"), e.get("code")
+        if count is not None and count < 1:
+            refuse("form.entries", f"rows[{i}].count {count!r} is not a positive integer", index=i)
+        elif count is not None and count > MOST:
+            refuse("form.entries", f"rows[{i}].count {count!r} is more stitches than a row can have", index=i)
+        if code is not None and (not CODE_RE.match(code) or code not in codes):
+            refuse("form.entries", f"rows[{i}] uses code {code!r}, which is not in the palette", index=i)
         if expected is None:
             break
     if doc.get("id") != rows_id(entries):

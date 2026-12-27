@@ -39,6 +39,15 @@ The spec leaves these open.
 8. **A bundle whose explicit passes cannot be worked is refused at opening**, not at the first stitch. None of our writers emits `passes`.
 9. **The app shows findings on the pattern's screen** in a card headed "Worth checking", five at most and then a count.
 
+What building and reviewing it changed:
+
+- **Ranges and sections** (decision 3). A range ("Rows 59-61:") is right for every row it covers, and
+  rows that count up again from 1 are a section with its own numbering.
+- **Python refuses what the phone cannot decode** (`shape.py`), so a clean report means a file that opens.
+  Swift refuses a pattern with no single default chart and a piece id that is no slug, as Python did.
+- **Limits both readers share:** a side of 10,000, and a million rows, stitches in a row or copies of a
+  piece. Past those Swift would trap on the arithmetic or run out of memory.
+
 Left out: `cell` in the manifest (#61 stays open for the two labels), a printed-text reader for the project screen, and questions during import (#264).
 
 ## Review Focus

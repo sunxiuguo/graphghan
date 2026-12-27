@@ -29,6 +29,7 @@ SCHEMA_CANNOT_SAY = {
     "passes-wrong-colour-unplaced",
     "passes-second-half-unplaced",
     "passes-run-too-long",
+    "foundation-into-far-away",
 }
 
 
@@ -333,6 +334,66 @@ def test_json_that_is_no_rows_document_is_unreadable(bad):
     doc = read(CHARTS / "pieces-basic" / "pieces" / "strip.rows.json")
     report = verify_rows(doc | bad if isinstance(bad, dict) else bad)
     assert [f.code for f in report.findings] == ["form.unreadable"]
+
+
+NEEDED = [
+    (verify_chart, "charts/final-sc/chart.json", ("pattern",)),
+    (verify_chart, "charts/final-sc/chart.json", ("pattern", "version")),
+    (verify_chart, "charts/final-sc/chart.json", ("palette", 0, "name")),
+    (verify_rows, "pieces/strip.rows.json", ("piece",)),
+    (verify_rows, "pieces/strip.rows.json", ("rows", 0, "label")),
+    (verify_pattern, "pattern.json", ("title",)),
+    (verify_pattern, "pattern.json", ("pieces", 0, "title")),
+    (verify_pattern, "pattern.json", ("charts", 0, "preview")),
+    (verify_pattern, "pattern.json", ("charts", 0, "yards_est")),
+]
+
+
+@pytest.mark.parametrize(
+    ("verify", "path", "at"), NEEDED, ids=lambda v: ".".join(map(str, v)) if isinstance(v, tuple) else None
+)
+def test_what_the_phone_cannot_open_is_refused_here(verify, path, at):
+    """A key the Swift reader decodes, left out. It opens nothing then, so no report here is clean."""
+    _, documents = load_pattern(CHARTS / "pieces-basic")
+    doc = read(CHARTS / "pieces-basic" / path)
+    holder = doc
+    for key in at[:-1]:
+        holder = holder[key]
+    del holder[at[-1]]
+    report = verify(doc, documents) if verify is verify_pattern else verify(doc)
+    assert [f.code for f in report.findings] == ["form.unreadable"]
+    assert at[-1] in report.findings[0].message
+
+
+@pytest.mark.parametrize(
+    "path", ["charts/./chart.json", "/chart.json", "../chart.json", "pattern.json/chart.json"]
+)
+def test_a_path_outside_the_pattern_is_refused(path):
+    manifest, documents = load_pattern(CHARTS / "pieces-basic")
+    documents[path] = documents[manifest["charts"][0]["path"]]
+    manifest["charts"][0]["path"] = path
+    assert [f.code for f in verify_pattern(manifest, documents).findings] == ["form.manifest"]
+
+
+def test_a_null_reads_as_absent():
+    manifest, documents = load_pattern(CHARTS / "pieces-basic")
+    manifest["pieces"][0]["rows"] = manifest["pieces"][1]["chart"] = None
+    documents["pieces/strap.rows.json"]["rows"][1]["to"] = None
+    documents["pieces/strip.rows.json"]["rows"][0]["repeat"] = None
+    assert codes_of(verify_pattern(manifest, documents)) == []
+    manifest = read(CHARTS / "pieces-basic" / "pattern.json") | {"schema": 1, "pieces": None}
+    assert not verify_pattern(manifest, documents).refused
+
+
+def test_a_file_that_asks_for_too_much_is_refused():
+    doc = minimal()
+    doc["rows"][0] = "9" * 5000 + "A"
+    assert "form.rows" in refusals(doc)
+    doc = minimal()
+    doc["chart"]["width"] = 999_999_999
+    doc["rows"] = ["999999999A"] * doc["chart"]["height"]
+    doc["chart"]["id"] = chartdoc.chart_id(["A", "B"], doc["rows"], doc["technique"])
+    assert refusals(doc) == {"form.size"}
 
 
 def test_a_pattern_report_is_json():

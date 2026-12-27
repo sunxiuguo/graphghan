@@ -30,9 +30,9 @@
                 "properties": {
                     "label": {"type": "string"},
                     "from": {"type": "integer", "minimum": 1},
-                    "to": {"type": "integer", "minimum": 1},
+                    "to": {"type": "integer", "minimum": 1, "maximum": 1000000},
                     "text": {"type": "string"},
-                    "count": {"type": "integer", "minimum": 1},
+                    "count": {"type": "integer", "minimum": 1, "maximum": 1000000},
                     "code": {"type": "string", "pattern": "^[A-Za-z]{1,3}$"},
                     "repeat": {"type": "string", "minLength": 1}
                 }
