@@ -119,9 +119,10 @@ def _indexes(samples: np.ndarray, palette: list[dict] | None) -> tuple[np.ndarra
     return idx, _entries_from_hexes(hexes), warnings
 
 
-def _oxs_palette(text: str, names: list[str]) -> list[dict]:
+def _oxs_palette(text: str, names: list[str]) -> tuple[list[dict], bool]:
     """OXS palette items: `color` (RRGGBB), `name`, and `number`, which graphghan writes as the
-    code (a floss system writes "DMC 310" there, so a number that is not a code is not used)."""
+    code (a floss system writes "DMC 310" there, so a number that is not a code is not used). Also
+    whether the codes are the file's own."""
     root = ET.fromstring(text)
     items = sorted(
         (int(i.attrib["index"]), i.attrib) for i in root.find("palette") if int(i.attrib["index"]) != 0
@@ -129,10 +130,11 @@ def _oxs_palette(text: str, names: list[str]) -> list[dict]:
     hexes = ["#" + a["color"].lower() for _, a in items]
     numbers = [a.get("number", "") for _, a in items]
     entries = _entries_from_hexes(hexes, names)
-    if all(CODE_RE.match(n) for n in numbers) and len(set(numbers)) == len(numbers):
+    own = all(CODE_RE.match(n) for n in numbers) and len(set(numbers)) == len(numbers)
+    if own:
         for entry, code in zip(entries, numbers, strict=True):
             entry["code"] = code
-    return entries
+    return entries, own
 
 
 def load_chart_png(path: str | Path, palette: Palette) -> np.ndarray:
@@ -369,7 +371,7 @@ def import_file(
 def _likely_mistakes(result: ImportResult, doc: dict) -> list[Finding]:
     out = []
     if result.kind in ("raster", "pdf", "raster+rows", "pdf+rows"):  # colours read off a picture of a grid
-        named = {code for r in doc.get("written_rows") or [] for code, _ in r.get("runs", [])}
+        named = {code for r in doc.get("written_rows") or [] for code, _ in r.get("runs") or []}
         named |= {p["code"] for p in doc.get("palette") or [] if p.get("hex")}
         out += ev.small_colour_warnings(result.grid, result.palette, named)
     gauge, stated = result.meta.get("gauge"), result.meta.get("size_in")
@@ -396,11 +398,10 @@ def _read_grid(
     if suffix == ".oxs":
         text = path.read_text(encoding="utf-8")
         names, grid = read_oxs(text)
-        made_up = False
+        coded = True
         if palette is None:
-            palette = _oxs_palette(text, names)
-            made_up = [p["code"] for p in palette] == [_code(i) for i in range(len(palette))]
-        return ImportResult(grid, palette, str(path), "oxs", coded=not made_up)
+            palette, coded = _oxs_palette(text, names)
+        return ImportResult(grid, palette, str(path), "oxs", coded=coded)
     if suffix == ".csv":
         if palette is None:
             raise ValueError("a CSV carries codes, not colours: pass --palette <pattern.toml>")
@@ -642,7 +643,9 @@ def apply_prose(result: ImportResult, doc: dict, rows_source: str = "auto") -> N
     result.meta["row1"] = row1
     # A row its reader gave up on is left out and counted, as on the phone.
     rows = [r for r in doc.get("written_rows") or [] if not r.get("error")]
-    result.meta["rows_unread"] = len(doc.get("written_rows") or []) - len(rows)
+    lost = [r.get("row") for r in doc.get("written_rows") or [] if r.get("error")]
+    result.meta["rows_unread"] = len(lost)
+    result.meta["unread_rows"] = frozenset(n for n in lost if type(n) is int and n > 0)
     if unread := result.meta["rows_unread"]:
         many = "1 written row" if unread == 1 else f"{unread} written rows"
         result.warnings.append(f"{many} couldn't be read and took no part")
@@ -691,6 +694,7 @@ def _apply_rows(
         size=size,
         shown=shown,
         unread=result.meta["rows_unread"],
+        unread_rows=result.meta["unread_rows"],
         expected=known,
         hexed=frozenset(range(len(codes)) if same else (k for k, e in enumerate(entries) if e.get("hex"))),
     )
@@ -705,7 +709,8 @@ def _apply_rows(
     # The rows' code -> the index it has in the palette the chart ends up with.
     if result.coded:
         _names_by_code(result, entries)
-        index = {codes[k]: g for g, k in compared.pairing.items()}
+        # With one set of codes every colour has its own, the ones this picture does not show too.
+        index = {codes[k]: g for g, k in (known if same else compared.pairing).items()}
     elif compared.pairing or rows_source == "written":
         _match_by_rows(result, entries, compared.pairing, known, compared.ground)
         index = {code: k for k, code in enumerate(codes)}

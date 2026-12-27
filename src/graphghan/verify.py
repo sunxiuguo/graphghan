@@ -199,6 +199,11 @@ def _not_compared(doc: dict) -> list[NotChecked]:
         v = ours.get(key)
         return v if isinstance(v, int) and not isinstance(v, bool) else 0
 
+    # A row written twice counts twice in the total, so the chart's last row is the end of the comparison.
+    chart = doc.get("chart")
+    height = chart.get("height") if isinstance(chart, dict) else None
+    height = height if isinstance(height, int) else whole("rows_total")
+
     def numbers(key):
         v = ours.get(key)
         return [n for n in v if isinstance(n, int)] if isinstance(v, list) else []
@@ -213,7 +218,7 @@ def _not_compared(doc: dict) -> list[NotChecked]:
     if problem or ours.get("check") not in ("finished", "stopped") or not reached:
         because = f": {problem}" if isinstance(problem, str) and problem else "."
         why.append(f"The picture and the written rows weren't matched when this was imported{because}")
-    elif ours.get("check") == "stopped":
+    elif ours.get("check") == "stopped" or reached < min(total, height):
         why.append(f"The picture was compared with the written rows only up to row {reached}.")
     if unread:
         why.append(f"{unread} of {total} written rows couldn't be read.")

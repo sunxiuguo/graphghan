@@ -83,6 +83,14 @@ struct RowQuestionsTests {
         #expect(try Chart.load(ChartWriter.encode(taken.draft).data).height == 4)
     }
 
+    /// A written row the picture does not have can still be settled: there is nothing to draw for it.
+    @Test func aRowPastThePictureCanBeKeptAsDrawn() throws {
+        let asked = Self.questions(Self.rows().filter { $0.row != 4 } + [Row(row: 40, runs: [("K", 3)], total: nil)])
+        #expect(asked.rows.map(\.row) == [4, 40] && asked.rows[1].drawn.isEmpty && asked.rows[1].asWritten == nil)
+        let kept = asked.apply([40: .drawn], to: Self.draft, record: Self.record)
+        #expect(kept.draft == Self.draft && kept.record.rowsAnswered == [40])
+    }
+
     @Test func aRowWrittenTwiceOrInAnotherColourSaysWhy() throws {
         let twice = Self.rows() + [Row(row: 2, runs: [("K", 5)], total: nil)]
         #expect(try #require(Self.questions(twice).rows.first).why == "Row 2 is written 2 times.")

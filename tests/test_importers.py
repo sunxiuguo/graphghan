@@ -751,3 +751,68 @@ def test_a_size_is_width_by_height(tmp_path):
     prose["gauge"] = {"stitches": 1, "rows": 0.5, "over": {"value": 4, "unit": "in"}}
     prose["finished_size"] = {"width": 48, "height": 64, "unit": "in"}
     assert importers.import_file(src, prose=prose).findings == []
+
+
+def test_a_row_with_no_runs_at_all_is_left_out_of_every_kind_of_import(tmp_path):
+    def unread(rows):
+        rows[3] = {"row": 4, "error": "refused", "runs": None}
+
+    src, prose = readings(tmp_path, unread)
+    result = importers.import_file(src, prose=prose)
+    result.kind = "raster"
+    assert importers._likely_mistakes(result, prose) == []
+
+
+def test_an_unread_row_is_not_said_to_be_missing(tmp_path):
+    def one_unread_and_one_gone(rows):
+        rows[3] = {"row": 4, "error": "refused"}
+        rows.pop(5)
+
+    r = record_of(tmp_path, one_unread_and_one_gone)
+    assert (r["rows_disagree"], r["rows_unread"], r["rows_checked"]) == ([6], 1, 7)
+
+
+def test_a_stated_size_no_chart_can_have_is_refused_before_anything_is_laid_out(tmp_path):
+    src, prose = readings(tmp_path)
+    prose["chart"] |= {"width": 1_000_000_000, "pages": [{"rows": [1, 8], "cols": [1, 12]}]}
+    with pytest.raises(ValueError, match="chart.width 1000000000 is more than 10000"):
+        importers.import_file(src, prose=prose)
+
+
+def own_oxs(tmp_path, codes):
+    """An OXS that carries the evidence chart under codes of its own."""
+    colours = zip(codes, ("1e4d3a", "f2e8d5", "d92b1b"), strict=True)
+    items = "".join(
+        f'<palette_item index="{i}" number="{c}" name="Yarn {c}" color="{h}"/>'
+        for i, (c, h) in enumerate(colours, start=1)
+    )
+    stitches = "".join(
+        f'<stitch x="{x}" y="{y}" palindex="{CHART[y, x] + 1}"/>' for y in range(8) for x in range(12)
+    )
+    src = tmp_path / "own.oxs"
+    src.write_text(
+        f'<chart><properties chartwidth="12" chartheight="8"/><palette><palette_item index="0" number="cloth" '
+        f'name="cloth" color="FFFFFF"/>{items}</palette><fullstitches>{stitches}</fullstitches></chart>',
+        encoding="utf-8",
+    )
+    return src
+
+
+def test_an_oxs_files_own_codes_stand_even_when_they_are_a_b_c(tmp_path):
+    codes = [importers._code(i) for i in range(3)]
+    swapped = [codes[1], codes[0], codes[2]]
+    _, prose = readings(tmp_path, codes=codes)
+    prose["written_rows"] = written(CHART, codes=swapped)
+    result = importers.import_file(own_oxs(tmp_path, codes), prose=prose)
+    assert result.coded and result.findings != []
+
+
+def test_a_coded_strip_takes_rows_in_a_colour_it_does_not_show(tmp_path):
+    src, prose = readings(tmp_path)
+    toml = coded_toml(tmp_path, CODES)
+    csv = tmp_path / "strip.csv"
+    csv.write_text("\n".join(",".join(CODES[c] for c in line) for line in CHART[6:]) + "\n")
+    assert not (CHART[6:] == 2).any()  # no red in rows 1 and 2
+    prose["chart"]["pages"] = [{"rows": [1, 2], "cols": [1, 12]}]
+    result = importers.import_file(csv, prose=prose, palette_toml=toml)
+    assert names(result) == [[CODES[i] for i in line] for line in CHART]

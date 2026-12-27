@@ -352,6 +352,8 @@ struct PDFImporter: Sendable {
             if let error = r.error { return "row \(r.row): \(error)" }
             return r.runs.isEmpty ? "row \(r.row): no runs read" : nil
         }
+        // A row the model failed on comes back as row 0; its own text still says which it is.
+        let unreadRows = Set(all.filter { $0.error != nil || $0.runs.isEmpty }.flatMap { $0.row > 0 ? [$0.row] : RowText.rowNumbers(of: $0.text) })
         // Only the rows that read go into the comparison, so two rows the model fumbled do not cancel
         // the check on the other seventy-five (#176).
         let readable = all.filter { $0.error == nil && !$0.runs.isEmpty }
@@ -384,7 +386,8 @@ struct PDFImporter: Sendable {
                                      colours: draft.palette.map(\.name), row1: row1,
                                      ground: RowsChart.background(of: chart.cells, width: chart.width, height: chart.height),
                                      // A stopped check says nothing about the rows it never reached.
-                                     unread: stopped ? chart.height : unread.count)
+                                     unread: stopped ? chart.height + unreadRows.count : unread.count,
+                                     unreadRows: unreadRows)
         let questions = ChartQuestions(found, grid: chart.cells, width: chart.width, height: chart.height, palette: draft.palette,
                                        written: rows, codes: codes, row1: row1)
         record.rowsDisagree = questions.rows.map(\.row).sorted()
@@ -514,7 +517,7 @@ struct PDFImporter: Sendable {
         // A pattern of no pieces is no pattern: the bundle reader would refuse it.
         guard !draft.pieces.isEmpty else { throw PDFImportError.nothingFound }
         // 1–2: every chart and rows document built and validated; nothing written yet.
-        struct BuiltChart { let data: Data; let chart: Chart; let preview: Data; let input: ManifestChartInput }
+        struct BuiltChart { let id: String; var draft: ChartDraft; var data: Data; var chart: Chart; let preview: Data; let input: ManifestChartInput }
         var built: [BuiltChart] = []
         var written: [String: (data: Data, document: RowsDocument)] = [:]  // by piece id
         var entries: [PieceEntry] = []
@@ -522,7 +525,8 @@ struct PDFImporter: Sendable {
         let foundPalette = pieced.charts.first?.draft.palette ?? []
         // A chart's id is its grid's hash, and a pieced manifest lists each chart once (§5.3):
         // a later chart piece with an earlier one's grid folds into it, the first piece's title,
-        // record and file kept, `make` summed and pages joined. Index into `entries`, by chart id.
+        // file and record kept, `make` summed and pages joined. A row taken as written can make two
+        // pieces one chart, so what either check asked and the maker settled goes in the record. Index into `entries`, by chart id.
         var pieceForChart: [String: Int] = [:]
         for (n, piece) in draft.pieces.enumerated() {
             guard let id = ids[piece.id] else { throw PDFImportError.invalidChart("piece \(piece.id) has no id") }
@@ -536,13 +540,19 @@ struct PDFImporter: Sendable {
                 if let first = pieceForChart[chartID] {
                     entries[first].make += piece.make
                     entries[first].pages = Set(entries[first].pages + piece.pages).sorted()
+                    if let b = built.firstIndex(where: { $0.id == chartID }), let kept = ImportRecord(json: built[b].draft.ext),
+                       let folded = ImportRecord(json: d.ext) {
+                        built[b].draft.ext = kept.joined(with: folded).json()
+                        built[b].data = ChartWriter.encode(built[b].draft).data
+                        do { built[b].chart = try Chart.load(built[b].data) } catch { throw PDFImportError.invalidChart("\(title): \(error)") }
+                    }
                     continue
                 }
                 let chart: Chart
                 do { chart = try Chart.load(data) } catch { throw PDFImportError.invalidChart("\(title): \(error)") }
                 guard let preview = ChartPreview.png(chart) else { throw PDFImportError.invalidChart("\(title): no preview") }
                 let input = ManifestChartInput(chart: chart, chartID: chartID, variant: id, gaugeKey: d.gauge.stitch ?? "sc", palette: d.palette)
-                built.append(BuiltChart(data: data, chart: chart, preview: preview, input: input))
+                built.append(BuiltChart(id: chartID, draft: d, data: data, chart: chart, preview: preview, input: input))
                 pieceForChart[chartID] = entries.count
                 entries.append(PieceEntry(id: id, title: title, make: piece.make, chart: chartID, rows: nil, rowsID: nil, pages: piece.pages))
             case .rows:

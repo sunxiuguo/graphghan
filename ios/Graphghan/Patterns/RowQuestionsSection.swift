@@ -59,9 +59,7 @@ struct RowQuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Row \(question.row)").font(Font.Heather.body).foregroundStyle(Color.ink)
-            if !question.drawn.isEmpty {
-                choice("As drawn", question.drawn, .drawn, enabled: true)
-            }
+            choice("As drawn", question.drawn, .drawn, enabled: true)
             if !question.written.isEmpty {
                 choice("As written", question.written, .written, enabled: question.asWritten != nil)
             }
@@ -83,7 +81,7 @@ struct RowQuestionCard: View {
                     .opacity(enabled ? 1 : 0.3)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(Font.Heather.caption).foregroundStyle(Color.ink2)
-                    strip(runs)
+                    if !runs.isEmpty { strip(runs) }
                     Text(Self.words(runs, palette)).font(Font.Heather.caption).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
                 }
             }
@@ -119,7 +117,9 @@ struct RowQuestionCard: View {
 
     /// "2 cream, 5 green": the chart's names for its colours, or the printed code when it has none.
     nonisolated static func words(_ runs: [RowQuestion.Run], _ palette: [ChartDraft.Palette]) -> String {
-        runs.map { run in
+        // A written row past the last one drawn, or a shaped row with nothing on it.
+        guard !runs.isEmpty else { return "no stitches" }
+        return runs.map { run in
             guard let g = run.colour, palette.indices.contains(g) else { return "\(run.count) \(run.code)" }
             // Two colours can have one name, which then says nothing without the code.
             let shared = palette.filter { $0.name == palette[g].name }.count > 1

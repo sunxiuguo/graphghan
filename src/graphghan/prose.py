@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .chartdoc import CODE_RE, HEX_RE
+from .chartdoc import CODE_RE, HEX_RE, MAX_SIDE
 
 SCHEMA_ID = "graphghan-import/1"
 ROW1_POSITIONS = ("bottom-right", "bottom-left", "top-left", "top-right")
@@ -98,6 +98,8 @@ def check_prose(doc) -> list[str]:
         v = chart.get(key)
         if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1):
             problems.append(f"chart.{key} {v!r} is not a positive integer")
+        elif v is not None and v > MAX_SIDE:
+            problems.append(f"chart.{key} {v} is more than {MAX_SIDE}, the longest side a chart can have")
     pages = chart.get("pages", [])
     for i, page in enumerate(pages if isinstance(pages, list) else [pages]):
         for key in ("rows", "cols"):

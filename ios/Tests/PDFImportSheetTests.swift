@@ -117,6 +117,7 @@ import ProseReaderKit
     @Test func aQuestionIsReadInWords() {
         #expect(RowQuestionCard.words(Self.question(5).drawn, Self.palette) == "2 dark green, 5 cream, 3 dark green")
         #expect(RowQuestionsSection.intro(1).hasPrefix("One row differs") && RowQuestionsSection.tooMany(13).hasPrefix("13 rows differ"))
+        #expect(RowQuestionCard.words([], Self.palette) == "no stitches")
     }
 
     /// The maker takes one row as written and leaves the other: the saved chart has the first, and the
@@ -124,7 +125,7 @@ import ProseReaderKit
     @Test func answersGoIntoTheSavedChart() async throws {
         var doc = PDFImportTests.chartDocument(wrongRow: 5)
         doc.written_rows?[8] = try #require(PDFImportTests.chartDocument(wrongRow: 9).written_rows?[8])
-        let model = try await make(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
+        let model = try await make(rowReader: PDFImportTests.StubRowReader(document: doc, delayPerRow: .zero))
         await model.importPDF(data: try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf")
         let state = try #require(model.pdfImport)
         await state.checkTask?.value
