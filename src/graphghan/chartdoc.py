@@ -17,7 +17,8 @@ from .shape import Each, Maybe, misfit
 
 RUN_RE = re.compile(r"(\d+)([A-Za-z]{1,3})")
 # No real run needs ten digits, and Python takes no number of thousands of them.
-ROW_RE = re.compile(r"^([0-9]{1,9}[A-Za-z]{1,3})+$")
+# Leading zeros are no digits of it.
+ROW_RE = re.compile(r"^((?:0+|0*[1-9][0-9]{0,8})[A-Za-z]{1,3})+$")
 CODE_RE = re.compile(r"^[A-Za-z]{1,3}$")
 HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -201,13 +202,18 @@ def cell_aspect(doc: dict) -> float:
 
 def finished_size(doc: dict) -> tuple[float, float, str] | None:
     """Finished width and height at the design gauge, or None when the gauge and the grid do not
-    count the same thing (#48). A wrong size is worse than none."""
+    count the same thing (#48), or give a size no number holds. A wrong size is worse than none."""
     if not size_derives(doc):
         return None
     g = doc["gauge"]
     per = g["over"]["value"]
-    w = doc["chart"]["width"] / (g["stitches"] / per)
-    h = doc["chart"]["height"] / (g["rows"] / per)
+    try:
+        w = doc["chart"]["width"] / (g["stitches"] / per)
+        h = doc["chart"]["height"] / (g["rows"] / per)
+    except (ZeroDivisionError, OverflowError):
+        return None
+    if not (math.isfinite(w) and math.isfinite(h)):
+        return None
     return round(w, 1), round(h, 1), g["over"]["unit"]
 
 

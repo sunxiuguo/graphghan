@@ -113,3 +113,13 @@ def test_schema_still_accepts_the_existing_valid_manifests():
     written_only = manifest(charts=[])
     written_only["pieces"] = [written_only["pieces"][1]]
     assert Draft202012Validator(SCHEMA).is_valid(written_only)
+
+
+def test_a_null_key_of_a_piece_reads_as_absent():
+    m = manifest()
+    want = manifestdoc.pieces(m)
+    for p in m["pieces"]:
+        for key in ("make", "chart", "rows", "rows_id", "pages"):
+            p.setdefault(key, None)
+    assert manifestdoc.validate_manifest(m) == []
+    assert manifestdoc.pieces(m) == want

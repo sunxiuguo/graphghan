@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .agreement import grid_stats
 from .chartdoc import finished_size
+from .export import refuse_unsound
 from .pattern import load_pattern
 from .publish import chart_key
 
@@ -54,6 +55,18 @@ def published_docs(pattern_dir: Path) -> list[tuple[str, dict]]:
     if not default:
         raise ValueError(f"{pattern_dir.name}: top-level dist/chart.json is not one of dist/charts/*")
     return default[:1] + [x for x in docs if x is not default[0]]
+
+
+def shippable_docs(pattern_dir: Path) -> list[tuple[str, dict]]:
+    """`published_docs`, refused when one of them is unsound: `render` checks what it writes, but a
+    committed dist/ may be older than the check."""
+    docs = published_docs(pattern_dir)
+    for path, doc in docs:
+        try:
+            refuse_unsound(doc)
+        except ValueError as e:
+            raise ValueError(f"{pattern_dir.name}: {path}: {e}") from None
+    return docs
 
 
 def manifest(published: list[tuple[str, dict]], updated: str) -> dict:

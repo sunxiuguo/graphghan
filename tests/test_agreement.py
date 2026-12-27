@@ -1,5 +1,6 @@
 import copy
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -192,3 +193,25 @@ def test_rows_entries_agree_with_their_words():
     doc["rows"][2]["text"] = " "
     asks = agreement.rows_asks(doc)
     assert [(f.code, f.where["index"]) for f in asks] == [("self.text", 2), ("self.count", 1)]
+
+
+def test_numbering_is_looked_for_once_not_once_a_row():
+    """100,000 rows that all say Row 1 would be ten billion comparisons, one offset at a time."""
+    started = time.perf_counter()
+    doc = rows_of(*((k, k, "Row 1") for k in range(1, 100_001)))
+    assert len(asked(doc)) == 99_999
+    assert time.perf_counter() - started < 20
+
+
+def test_a_row_without_a_count_or_a_stitch_total_was_not_compared():
+    assert (
+        agreement.uncompared_rows({"rows": [{"text": "R 1: 6 sc [6]"}, {"text": "6 sc [6]", "count": 6}]})
+        == 1
+    )
+    assert agreement.uncompared_rows({"rows": [{"text": "R 1: 6 sc", "count": 6}, {"text": " "}]}) == 1
+    doc = read(CHARTS / "filet-blocks.chart.json")
+    doc["written"] = ["Row 1: work the blocks (36 sts)"] * 3 + ["Row 4: work them (12 blocks)"] * 3
+    assert agreement.uncompared_written(doc) == 3
+    unknown = read(CHARTS / "unknown-technique.chart.json")
+    unknown["written"] = ["Row 1: 6 sc [6]"] * len(unknown["rows"])
+    assert agreement.uncompared_written(unknown) == len(unknown["rows"])

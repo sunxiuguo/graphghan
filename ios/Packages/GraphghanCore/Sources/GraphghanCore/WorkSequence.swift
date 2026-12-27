@@ -215,20 +215,26 @@ public struct WorkSequence: Sendable {
     /// Every stitched cell is worked `passes_per_row` times, no more and no fewer. A pass that does
     /// not say where it is proves nothing either way. Mirrors graphghan.chartdoc._cover.
     private static func checkCover(_ passes: [Pass], chart: Chart) throws {
-        var worked = [Int](repeating: 0, count: chart.width * chart.height)
+        // Sorted by grid row and then counted a row at a time: a count for every cell of the largest
+        // grid at once would be 800 MB.
+        var spans = [[Range<Int>]](repeating: [], count: chart.height)
         for pass in passes {
             guard let y = pass.gridRow else { return }
             for (run, column) in zip(pass.runs, columns(of: pass, in: chart)) {
                 guard let x0 = column else { return }
-                for x in x0 ..< x0 + run.count { worked[y * chart.width + x] += 1 }
+                spans[y].append(x0 ..< x0 + run.count)
             }
         }
         let wanted = chart.passesPerRow
         for y in 0 ..< chart.height {
+            var worked = [Int](repeating: 0, count: chart.width)
+            for span in spans[y] {
+                for x in span { worked[x] += 1 }
+            }
             var stitches = 0, missed = 0, extra = 0
             for x in 0 ..< chart.width where chart.isStitched(colorIndex: chart.cell(x: x, y: y)) {
                 stitches += 1
-                let times = worked[y * chart.width + x]
+                let times = worked[x]
                 if times < wanted { missed += 1 } else if times > wanted { extra += 1 }
             }
             guard missed + extra > 0 else { continue }
