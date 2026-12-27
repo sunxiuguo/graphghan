@@ -159,9 +159,43 @@ class PatternReport:
 SOURCE_NOT_COMPARED = "This looked at the document alone, not at the pattern it came from."
 
 
+def _not_compared(doc: dict) -> list[NotChecked]:
+    """What `ext.graphghan.import` says about the source: which readings were compared, and which rows
+    are still an open question. Nothing here when two readings agreed or a person settled them."""
+    ours = doc.get("ext")
+    for key in ("graphghan", "import"):
+        ours = ours.get(key) if isinstance(ours, dict) else None
+    if not isinstance(ours, dict):
+        return [NotChecked("src.compare", SOURCE_NOT_COMPARED)]
+
+    def whole(key):
+        v = ours.get(key)
+        return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+    def numbers(key):
+        v = ours.get(key)
+        return [n for n in v if isinstance(n, int)] if isinstance(v, list) else []
+
+    total, reached = whole("rows_total"), whole("rows_checked")
+    if not ours.get("grid"):
+        why = "The chart was made from the written rows, with no picture to compare them with."
+    elif not total:
+        why = "The chart was read from its picture, with no written rows to compare it with."
+    elif ours.get("check") not in ("finished", "stopped") or ours.get("problem") or not reached:
+        why = "The picture and the written rows couldn't be compared when this was imported."
+    elif reached < total:
+        why = f"The picture was compared with the written rows only up to row {reached} of {total}."
+    elif open_rows := sorted(set(numbers("rows_disagree")) - set(numbers("rows_answered"))):
+        names = ", ".join(map(str, open_rows))
+        why = f"The picture and the written rows disagree, and nobody has said which is right: row {names}."
+    else:
+        return []
+    return [NotChecked("src.compare", why)]
+
+
 def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
     out = [
-        NotChecked("src.compare", SOURCE_NOT_COMPARED),
+        *_not_compared(doc),
         NotChecked("out.gauge", "A file can't show the maker's own gauge, the drape or the yarn needed."),
         NotChecked("odd.shape", "Nothing looked for likely mistakes in the shape, the gauge or the chains."),
     ]

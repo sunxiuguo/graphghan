@@ -429,4 +429,39 @@ def test_a_strip_keeps_the_rows_it_does_not_show(tmp_path):
     assert np.array_equal(result.grid, CHART) and result.codes == CODES
     assert "(the picture shows 3 of the 8 rows)" in result.meta["cross_check"]
     assert [f.where for f in result.findings] == [{"row": 2}]
+    assert (result.record["check"], result.record["rows_checked"]) == ("stopped", 3)
     assert importers.import_file(src, prose=prose, rows_source="grid").height == 3
+
+    draw(CHART[:3]).save(src)
+    prose["chart"]["pages"][0]["rows"] = [6, 8]
+    top = importers.import_file(src, prose=prose)
+    assert top.findings == [] and (top.record["check"], top.record["rows_checked"]) == ("stopped", 0)
+
+
+def test_the_record_goes_with_the_chart_until_the_design_changes_it(tmp_path):
+    from graphghan.verify import verify_chart
+
+    src, prose = readings(tmp_path, recolour)
+    result = importers.import_file(src, prose=prose)
+    folder = importers.write_pattern(result, tmp_path / "asked", title="Asked")
+    assert main(["render", str(folder)]) == 0
+    chart = json.loads((folder / "dist" / "chart.json").read_text())
+    assert chart["ext"]["graphghan"]["import"] == {
+        "source": "png",
+        "grid": True,
+        "check": "finished",
+        "rows_checked": 8,
+        "rows_total": 8,
+        "rows_disagree": [2],
+        "rows_unread": 0,
+        "gauge_printed": False,
+        "readings": ["picture", "rows", "totals"],
+        "rows_answered": [],
+    }
+    (why,) = [n.message for n in verify_chart(chart).not_checked if n.code == "src.compare"]
+    assert why.endswith("nobody has said which is right: row 2.")
+
+    design = folder / "design.py"
+    design.write_text(design.read_text().replace("    return g, ", "    g.a[0, 0] = 1\n    return g, "))
+    assert main(["render", str(folder)]) == 0
+    assert "import" not in json.loads((folder / "dist" / "chart.json").read_text())["ext"]["graphghan"]

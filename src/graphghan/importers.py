@@ -10,7 +10,6 @@ unless the caller picks one.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import shutil
@@ -29,10 +28,11 @@ from . import evidence as ev
 from . import prose as pr
 from . import rasterchart as rc
 from .chartdoc import CODE_RE, TECHNIQUE_ROWS, chart_id, validate_document
-from .export import chart_png, palette_entries, rows_to_strings
+from .export import chart_png, palette_entries, rows_sha256, rows_to_strings
 from .exporters import read_csv, read_oxs, read_png
 from .findings import Finding
 from .palette import Palette
+from .pattern import IMPORT_FILE
 from .pdf import CHART_HEADER, KEY_TITLE
 
 HEADER_RE = re.compile(
@@ -669,6 +669,11 @@ def _record(result: ImportResult, rows: list[dict], readings, compared, rows_sou
     """`ext.graphghan.import`: the phone's `ImportRecord` keys, what was read, and what a person settled."""
     asked = sorted({f.where["row"] for f in compared.findings if "row" in f.where}) if compared else []
     whole = next((f.message for f in compared.findings if "row" not in f.where), None) if compared else None
+    # As on the phone, how far the check got from row 1: a strip of the top rows checks none of them.
+    known, reached = {*compared.compared, *asked} if compared and not whole else set(), 0
+    while reached + 1 in known:
+        reached += 1
+    done = whole or reached >= max((r["row"] for r in rows), default=0)
     if any(r.get("total") is not None for r in rows):
         readings = [*readings, "totals"]
     if result.meta.get("size_in"):
@@ -676,8 +681,8 @@ def _record(result: ImportResult, rows: list[dict], readings, compared, rows_sou
     record = {
         "source": Path(result.source).suffix.lstrip(".").lower(),
         "grid": "picture" in readings,
-        "check": "finished" if compared else "none",
-        "rows_checked": max(compared.compared, default=0) if compared else 0,
+        "check": ("finished" if done else "stopped") if compared else "none",
+        "rows_checked": reached,
         "rows_total": len(rows),
         "rows_disagree": asked,
         "rows_unread": 0,
@@ -1023,11 +1028,14 @@ def write_pattern(
     (folder / "pattern.toml").write_text(pattern_toml(result, slug, title, Path(result.source).name))
     rgb = [tuple(int(p["hex"][i : i + 2], 16) for i in (1, 3, 5)) for p in result.palette]
     chart_png(result.grid, rgb, folder / "chart.png")
-    subs = {"title": title, "sha": hashlib.sha256("\n".join(result.rows).encode()).hexdigest()}
+    subs = {"title": title, "sha": rows_sha256(result.rows)}
     (folder / "design.py").write_text((TEMPLATES / "import-design.py.tmpl").read_text().format(**subs))
     (folder / "tests" / "test_design.py").write_text(
         (TEMPLATES / "import-test_design.py.tmpl").read_text().format(**subs)
     )
+    if result.record is not None:
+        kept = {"rows_sha256": subs["sha"], "record": result.record}
+        (folder / IMPORT_FILE).write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
     (folder / "import-report.md").write_text(report_md(result, folder, title))
     (folder / "CHANGELOG.md").write_text(f"# {slug}\n\n## 0.1.0\nImported from {Path(result.source).name}.\n")
     return folder

@@ -458,3 +458,41 @@ def test_no_wrong_value_anywhere_crashes_a_report(verify, path):
                 holder = holder[key]
             holder[at[-1]] = value
             json.dumps(verify(doc, *more).to_dict())
+
+
+@pytest.mark.parametrize(
+    "record,says",
+    [
+        (None, "document alone"),
+        ({"grid": True, "check": "none", "rows_total": 0}, "no written rows"),
+        ({"grid": False, "check": "none", "rows_total": 9}, "no picture"),
+        ({"grid": True, "check": "finished", "rows_checked": 0, "rows_total": 9, "problem": "x"}, "couldn't"),
+        ({"grid": True, "check": "stopped", "rows_checked": 4, "rows_total": 9}, "up to row 4 of 9"),
+        (
+            {"grid": True, "check": "finished", "rows_checked": 9, "rows_total": 9, "rows_disagree": [3]},
+            "row 3.",
+        ),
+        (
+            {
+                "grid": True,
+                "check": "finished",
+                "rows_checked": 9,
+                "rows_total": 9,
+                "rows_disagree": [3],
+                "rows_answered": [3],
+            },
+            None,
+        ),
+        ({"grid": True, "check": "finished", "rows_checked": 9, "rows_total": 9, "rows_disagree": []}, None),
+        (
+            {"grid": True, "check": [], "rows_checked": "9", "rows_total": True, "rows_disagree": 7},
+            "no written",
+        ),
+        ("nonsense", "document alone"),
+    ],
+)
+def test_a_report_says_what_the_import_did_not_compare(record, says):
+    doc = json.loads((ROOT / "fixtures/chart-format/two-letter-codes.chart.json").read_text())
+    doc["ext"] = {"graphghan": {"import": record}} if record is not None else {}
+    said = [n.message for n in verify_chart(doc).not_checked if n.code == "src.compare"]
+    assert len(said) == (says is not None) and all(says in m for m in said)
