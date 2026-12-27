@@ -20,7 +20,7 @@ public enum Evidence {
         guard !rows.isEmpty, width > 0, height > 0, grid.count == width * height else { return Comparison() }
         let chart = PictureChart(grid: grid, width: width, height: height, codes: codes, colours: colours)
         var (usable, findings) = chart.usable(rows, unread: unread, unreadRows: unreadRows)
-        if let tall = chart.heightQuestion(rows, unread: unread) {
+        if let tall = chart.heightQuestion(rows, unread: unread, unreadRows: unreadRows) {
             return Comparison(findings: findings.filter { $0.code == "src.total" } + [tall])
         }
         usable.removeAll { r in findings.contains { $0.row == r.row } }
@@ -150,12 +150,12 @@ struct PictureChart {
 
     /// Another number of rows than the picture's. One row number read wrong leaves its own number out, so
     /// it is that row's question and not this one.
-    func heightQuestion(_ rows: [RowsChart.Row], unread: Int) -> Finding? {
-        let numbers = Set(rows.map(\.row))
+    func heightQuestion(_ rows: [RowsChart.Row], unread: Int, unreadRows: Set<Int>) -> Finding? {
+        let numbers = Set(rows.map(\.row)).union(unreadRows)  // an unread row still counts as written
         let past = numbers.filter { $0 > height }.count
         let missing = height - (numbers.count - past)
         let misread = past > 0 && past <= missing && past * 4 <= numbers.count
-        let short = past == 0 && !numbers.contains(height) && missing > unread
+        let short = past == 0 && !numbers.contains(height) && missing > unread - unreadRows.count
         guard (past > 0 && !misread) || short, let last = numbers.max() else { return nil }
         return Finding(code: "src.dimensions", message: "The pattern writes \(last) rows, but the picture has \(height).")
     }

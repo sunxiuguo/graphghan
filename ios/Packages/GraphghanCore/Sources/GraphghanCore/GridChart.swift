@@ -96,8 +96,9 @@ public struct ImportRecord: Sendable, Equatable {
         // `rowsChecked > 0` is what says a comparison actually happened. Without it this branch
         // ran for a check that came back incomparable and told the maker "the rest agree with
         // the chart" when nothing had been compared at all (#176).
-        if let problem, rowsUnread > 0, rowsChecked > 0 {
-            let lost = "\(rowsUnread) written row\(rowsUnread == 1 ? "" : "s") couldn't be read (\(problem))."
+        // A record made on a Mac gives no reason.
+        if rowsUnread > 0, rowsChecked > 0 {
+            let lost = "\(rowsUnread) written row\(rowsUnread == 1 ? "" : "s") couldn't be read\(problem.map { " (\($0))" } ?? "")."
             // A check that was stopped part way has rows nobody looked at, and they are not
             // "the rest agree": only the rows actually reached were compared.
             if check == .stopped, rowsChecked < rowsTotal {

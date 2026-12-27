@@ -739,6 +739,7 @@ import ProseReaderKit
         #expect(PDFImporter.reached([1, 2, 4, 5], asked: [3, 30], written: [1, 2, 30, 4, 5], unread: 0, total: 77) == 5)
         #expect(PDFImporter.reached([1, 2, 4, 5], asked: [], written: [1, 2, 4, 5], unread: 0, total: 77) == 2)
         #expect(PDFImporter.reached([1, 2, 4, 5], asked: [], written: [1, 2, 4, 5], unread: 1, total: 77) == 5)
+        #expect(PDFImporter.reached([1, 2], asked: [3], written: [1, 2, 3], unread: 0, total: 3) == 3)
         #expect(PDFImporter.reached([], asked: [1], written: [1], unread: 0, total: 77) == 0)
     }
 
