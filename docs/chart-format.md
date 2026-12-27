@@ -515,10 +515,11 @@ person. The codes are the contract between readers; the sentences are not, and m
   maker, and readers open the document and show it.
 - `certainty` is `proved` or `likely`. Only a `proved` finding may refuse.
 
-`graphghan.verify.verify_chart` returns a report of every finding on a chart document, the codes it
-checked, and a `not_checked` list saying what nobody looked at. `chartdoc.validate_document` is the
-`refuse` findings' sentences. The Swift reader throws the first problem it meets, and
-`ChartError.code` and `SequenceError.code` give its code.
+`graphghan.verify` gives a report: `verify_chart` for a chart document, `verify_rows` for a written-rows
+document, and `verify_pattern` for a manifest and every file it names, with one report for each inside
+it. A report has every finding, the codes it checked, and a `not_checked` list saying what nobody
+looked at. The `validate_*` functions are the `refuse` findings' sentences. The Swift reader throws the
+first problem that refuses, and the error's `code` gives its code; `Agreement` returns the ones that ask.
 
 | Code | Severity | Fires when |
 |---|---|---|
@@ -534,8 +535,13 @@ checked, and a `not_checked` list saying what nobody looked at. `chartdoc.valida
 | `form.layers` | refuse (Python) | a layer does not overlay the grid; the Swift reader does not use layers |
 | `form.stats` | refuse (Python) | `stats` counts stitches on a chart whose cell is not a stitch |
 | `form.written` | refuse | `written` is not one string per pass |
-| `form.id` | refuse | `chart.id` does not match the content |
-| `form.unreadable` | refuse | the JSON is not a chart document: a part of it has the wrong type |
+| `form.id` | refuse | an id does not match the content, or the manifest lists a file under another id |
+| `form.unreadable` | refuse | the file is not the kind of document it should be: a part of it has the wrong type |
+| `form.archive` | refuse (Swift) | the `.graphghan` file is not a zip the reader opens |
+| `form.file` | refuse | the manifest, or a file it names, is not there |
+| `form.manifest` | refuse | the manifest's id, its default chart or a path in it is unusable, or it lists no charts and no pieces |
+| `form.pieces` | refuse | `pieces` or `assembly` breaks a rule of §Pattern manifest |
+| `form.entries` | refuse | a written-rows entry breaks a rule of §Written-rows document |
 | `form.schema`, `form.size`, `form.limits` | refuse | an unknown schema number, an empty grid, or more than 255 colours |
 | `work.row-empty` | refuse | a grid row has no stitches |
 | `work.row-gap` | refuse | a grid row has a no-stitch cell between stitches |
@@ -548,6 +554,9 @@ checked, and a `not_checked` list saying what nobody looked at. `chartdoc.valida
 | `self.count` | ask | the total a row's words end with is not its pass's, or its entry's `count` |
 | `self.stats` | ask | `stats`, or a manifest's chart entry, is not what the grid gives |
 | `odd.palette` | warn | two codes differ only by case |
+
+A report's `not_checked` also uses codes that no check gives yet: `src.compare`, `out.gauge`,
+`odd.shape`, `self.written` and `join.seams`.
 
 How the `self.*` checks read a line of row text, so that both readers read it alike:
 

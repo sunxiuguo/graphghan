@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from graphghan.chartdoc import chart_id, no_stitch_code, sequence
+from graphghan.rowsdoc import rows_id
 
 HERE = Path(__file__).resolve().parent
 CHARTS = HERE.parent / "chart-format"
@@ -184,6 +185,54 @@ SHAPED_OPENS = {
     "stats-colour-changes": (setter("stats", "color_changes_per_row", "max", 9), ["self.stats"]),
 }
 
+PIECES = CHARTS / "pieces-basic"
+STRIP = PIECES / "pieces" / "strip.rows.json"
+
+
+def texts(*lines):
+    def change(doc):
+        for entry, text in zip(doc["rows"], lines, strict=True):
+            entry["text"] = text
+
+    return change
+
+
+# A written-rows document, from the strip: row 1, rows 2 to 4 and row 5, 6 stitches each.
+ROWS = {
+    "rows-text-blank": (texts("ch 7, 6 sc [6]", "", "ch 1, turn, 6 sc [6]"), ["self.text"]),
+    "rows-row-number": (
+        texts("R 1: ch 7, 6 sc [6]", "R 2 - R 4: ch 1, turn, 6 sc [6]", "R 6: ch 1, turn, 6 sc [6]"),
+        ["self.row-number"],
+    ),
+    "rows-total": (texts("ch 7, 6 sc [6]", "ch 1, turn, 6 sc [8]", "ch 1, turn, 6 sc [6]"), ["self.count"]),
+    "rows-schema": (setter("schema", 99), ["form.schema"]),
+}
+
+
+def another_chart(doc):
+    """The entry and its piece agree on an id the chart file does not have."""
+    doc["charts"][0]["id"] = doc["pieces"][0]["chart"] = "sha256:" + "0" * 64
+
+
+# A manifest over the files of `../chart-format/pieces-basic/`.
+MANIFESTS = {
+    "manifest-stitches": (setter("charts", 0, "stitches", 2400), ["self.stats"]),
+    "manifest-size": (setter("charts", 0, "size", "width", 20.0), ["self.stats"]),
+    "manifest-another-chart": (another_chart, ["form.id"]),
+    "manifest-another-strip": (setter("pieces", 1, "rows_id", "sha256:" + "0" * 64), ["form.id"]),
+    "manifest-missing-file": (setter("pieces", 1, "rows", "pieces/gone.rows.json"), ["form.file"]),
+    "manifest-schema": (setter("schema", 99), ["form.schema"]),
+    "manifest-id": (setter("id", "Pieces Basic"), ["form.manifest"]),
+    "manifest-no-pieces": (setter("pieces", []), ["form.pieces"]),
+}
+
+REFUSED_ROWS = {"rows-gap": "form.entries", "rows-open-not-last": "form.entries"}
+REFUSED_MANIFESTS = {
+    "piece-names-missing-chart": "form.pieces",
+    "chart-no-piece-names": "form.pieces",
+    "default-not-first-chart-piece": "form.pieces",
+}
+
 REFUSED = {
     "foundation-too-short": "work.foundation",
     "gap-in-row": "work.row-gap",
@@ -212,6 +261,22 @@ def charts() -> dict[str, dict]:
     return changed(BASE, {**BROKEN, **OPENS}) | changed(SHAPED, SHAPED_OPENS)
 
 
+def edited(base: Path, changes: dict) -> dict[str, dict]:
+    original = json.loads(base.read_text(encoding="utf-8"))
+    out = {}
+    for name, (change, _) in changes.items():
+        out[name] = copy.deepcopy(original)
+        change(out[name])
+    return out
+
+
+def rows_documents() -> dict[str, dict]:
+    out = edited(STRIP, ROWS)
+    for doc in out.values():
+        doc["id"] = rows_id(doc["rows"])
+    return out
+
+
 def dump(obj) -> str:
     return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
 
@@ -221,10 +286,18 @@ def main(out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, doc in charts().items():
         (out_dir / f"{name}.chart.json").write_text(dump(doc), encoding="utf-8")
+    for name, doc in rows_documents().items():
+        (out_dir / f"{name}.rows.json").write_text(dump(doc), encoding="utf-8")
+    for name, doc in edited(PIECES / "pattern.json", MANIFESTS).items():
+        (out_dir / f"{name}.pattern.json").write_text(dump(doc), encoding="utf-8")
     expected = {
         "charts": {name: code for name, (_, code) in BROKEN.items()},
         "opens": {name: codes for name, (_, codes) in {**OPENS, **SHAPED_OPENS}.items()},
+        "rows": {name: codes for name, (_, codes) in ROWS.items()},
+        "manifests": {name: codes for name, (_, codes) in MANIFESTS.items()},
         "refused": REFUSED,
+        "refused_rows": REFUSED_ROWS,
+        "refused_manifests": REFUSED_MANIFESTS,
     }
     (out_dir / "expected.json").write_text(dump(expected), encoding="utf-8")
 

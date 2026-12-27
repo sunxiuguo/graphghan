@@ -10,6 +10,7 @@ import hashlib
 import json
 
 from .chartdoc import CODE_RE
+from .findings import Finding
 
 ROWS_SCHEMA = 1
 _ID_KEYS = ("from", "to", "text", "count", "code", "repeat")
@@ -29,46 +30,76 @@ def _is_int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def _unreadable(doc) -> str | None:
+    """Why this JSON is no written-rows document at all: a part of it has the wrong type."""
+    if not isinstance(doc, dict):
+        return f"the document is {type(doc).__name__}, not an object"
+    if not isinstance(doc.get("rows"), list):
+        return f"rows is {type(doc.get('rows')).__name__}, not a list"
+    for i, e in enumerate(doc["rows"]):
+        if not isinstance(e, dict):
+            return f"rows[{i}] is not an object"
+        for key in ("from", "to", "count"):
+            if (key in e or key == "from") and not _is_int(e.get(key)):
+                return f"rows[{i}].{key} {e.get(key)!r} is not a whole number"
+        for key in ("label", "text", "code", "repeat"):
+            if key in e and not isinstance(e[key], str):
+                return f"rows[{i}].{key} {e[key]!r} is not text"
+        if "text" not in e:
+            return f"rows[{i}] has no text"
+    return None
+
+
 def validate_rows_document(doc: dict) -> list[str]:
+    """Why this document must not be written or opened, as sentences; empty when it may be."""
+    return [f.message for f in rows_findings(doc)]
+
+
+def rows_findings(doc: dict) -> list[Finding]:
     """What the JSON Schema cannot say: the rows tile 1..N, only the last is open, codes exist, the id."""
-    problems: list[str] = []
+    out: list[Finding] = []
+
+    def refuse(code: str, message: str, **where) -> None:
+        out.append(Finding(code, message, where=where))
+
+    unreadable = _unreadable(doc)
+    if unreadable is not None:
+        refuse("form.unreadable", unreadable)
+        return out
     if doc.get("schema") != ROWS_SCHEMA:
-        problems.append(f"schema {doc.get('schema')!r} is not {ROWS_SCHEMA}")
-    entries = doc.get("rows")
-    if not isinstance(entries, list) or not entries:
-        return problems + ["rows is empty"]
+        refuse("form.schema", f"schema {doc.get('schema')!r} is not {ROWS_SCHEMA}")
+    entries = doc["rows"]
+    if not entries:
+        refuse("form.entries", "rows is empty")
+        return out
     codes = {p.get("code") for p in doc.get("palette") or [] if isinstance(p, dict)}
     expected = 1
     for i, e in enumerate(entries):
-        if not isinstance(e, dict):
-            problems.append(f"rows[{i}] is not an object")
-            return problems
-        start, end = e.get("from"), e.get("to")
-        if not _is_int(start) or start != expected:
-            problems.append(f"rows[{i}] starts at {start!r}; row {expected} is missing or printed twice")
-            return problems
+        start, end = e["from"], e.get("to")
+        if start != expected:
+            message = f"rows[{i}] starts at {start!r}; row {expected} is missing or printed twice"
+            refuse("form.entries", message, index=i)
+            return out
         if end is None:
             if "repeat" not in e:
-                problems.append(f"rows[{i}] has no `to` and no `repeat`")
+                refuse("form.entries", f"rows[{i}] has no `to` and no `repeat`", index=i)
             elif i != len(entries) - 1:
-                problems.append(f"rows[{i}] is open-ended; only the last entry may be")
+                refuse("form.entries", f"rows[{i}] is open-ended; only the last entry may be", index=i)
             expected = None
-        elif not _is_int(end) or end < start:
-            problems.append(f"rows[{i}].to {end!r} is before its `from` {start}")
-            return problems
+        elif end < start:
+            refuse("form.entries", f"rows[{i}].to {end!r} is before its `from` {start}", index=i)
+            return out
         else:
             expected = end + 1
-        if "count" in e and (not _is_int(e["count"]) or e["count"] < 1):
-            problems.append(f"rows[{i}].count {e['count']!r} is not a positive integer")
-        if "code" in e and (
-            not isinstance(e["code"], str) or not CODE_RE.match(e["code"]) or e["code"] not in codes
-        ):
-            problems.append(f"rows[{i}] uses code {e.get('code')!r}, which is not in the palette")
+        if "count" in e and e["count"] < 1:
+            refuse("form.entries", f"rows[{i}].count {e['count']!r} is not a positive integer", index=i)
+        if "code" in e and (not CODE_RE.match(e["code"]) or e["code"] not in codes):
+            refuse("form.entries", f"rows[{i}] uses code {e['code']!r}, which is not in the palette", index=i)
         if expected is None:
             break
     if doc.get("id") != rows_id(entries):
-        problems.append(f"id {doc.get('id')!r} does not match the rows ({rows_id(entries)})")
-    return problems
+        refuse("form.id", f"id {doc.get('id')!r} does not match the rows ({rows_id(entries)})")
+    return out
 
 
 def total_rows(doc: dict) -> int | None:

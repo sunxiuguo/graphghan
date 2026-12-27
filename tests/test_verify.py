@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 
 from graphghan import chartdoc
 from graphghan.findings import Finding
-from graphghan.verify import CHART_CODES, verify_chart
+from graphghan.verify import CHART_CODES, PATTERN_CODES, ROWS_CODES, verify_chart, verify_pattern, verify_rows
 
 ROOT = Path(__file__).resolve().parents[1]
 FIX = ROOT / "fixtures" / "verify"
@@ -138,13 +138,14 @@ def test_only_a_proved_finding_may_refuse():
 
 
 def test_every_code_a_check_uses_is_listed():
-    modules = ("chartdoc.py", "agreement.py")
+    modules = ("chartdoc.py", "agreement.py", "rowsdoc.py", "manifestdoc.py")
     source = "\n".join((ROOT / "src" / "graphghan" / m).read_text(encoding="utf-8") for m in modules)
     prefixes = ("form.", "work.", "odd.", "self.")
     used = {w for w in source.replace('"', "\n").split("\n") if w.startswith(prefixes) and " " not in w}
-    assert used == set(CHART_CODES)
+    # `join.seams` and `form.file` belong to the pattern as a whole, so `verify.py` gives them.
+    assert used | {"form.file"} == set(CHART_CODES) | set(ROWS_CODES) | set(PATTERN_CODES)
     doc = (ROOT / "docs" / "chart-format.md").read_text(encoding="utf-8")
-    assert [c for c in CHART_CODES if f"`{c}`" not in doc] == []
+    assert [c for c in used | {"form.file"} if f"`{c}`" not in doc] == []
 
 
 def test_enums_match_the_schema():
@@ -244,6 +245,105 @@ def test_a_shaped_row_starts_at_its_stitches_not_at_the_grids_edge():
     ns = chartdoc.no_stitch_code(doc)
     doc["chart"]["id"] = chartdoc.chart_id(codes, doc["rows"], doc["technique"], doc["passes"], None, ns)
     assert refusals(doc) == set()
+
+
+def load_pattern(directory):
+    """A pattern's manifest and every document beside it, keyed the way the manifest names them."""
+    documents = {
+        str(p.relative_to(directory)): read(p)
+        for d in ("charts", "pieces")
+        for p in directory.glob(f"{d}/**/*.json")
+    }
+    return read(directory / "pattern.json"), documents
+
+
+def codes_of(report):
+    return [f.code for f in report.every_finding()]
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED["rows"]))
+def test_rows_documents(name):
+    report = verify_rows(read(FIX / f"{name}.rows.json"))
+    assert [f.code for f in report.findings] == EXPECTED["rows"][name]
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED["manifests"]))
+def test_manifests(name):
+    _, documents = load_pattern(CHARTS / "pieces-basic")
+    report = verify_pattern(read(FIX / f"{name}.pattern.json"), documents)
+    assert codes_of(report) == EXPECTED["manifests"][name]
+    assert report.refused == any(c.startswith("form.") for c in EXPECTED["manifests"][name])
+
+
+@pytest.mark.parametrize(("suffix", "key"), [("rows", "refused_rows"), ("pattern", "refused_manifests")])
+def test_refused_rows_and_manifests_have_codes(suffix, key):
+    names = {p.name[: -len(f".{suffix}.json")] for p in (CHARTS / "refused").glob(f"*.{suffix}.json")}
+    assert names == set(EXPECTED[key])
+    for name in names:
+        doc = read(CHARTS / "refused" / f"{name}.{suffix}.json")
+        report = verify_rows(doc) if suffix == "rows" else verify_pattern(doc, {})
+        assert report.findings[0].code == EXPECTED[key][name], name
+
+
+@pytest.mark.parametrize("name", ["pieces-basic", "phone-pieced"])
+def test_a_good_pattern_has_a_quiet_report(name):
+    report = verify_pattern(*load_pattern(CHARTS / name))
+    assert codes_of(report) == []
+    assert "join.seams" in {n.code for n in report.not_checked}
+
+
+def test_a_pattern_of_one_piece_has_no_seams():
+    from graphghan.manifest import manifest, published_docs
+
+    published = published_docs(ROOT / "patterns" / "craigh-na-dun")
+    report = verify_pattern(manifest(published, ""), dict(published))
+    assert codes_of(report) == [] and len(report.documents) == 2
+    assert "join.seams" not in {n.code for n in report.not_checked}
+
+
+def test_a_missing_document_is_named():
+    manifest, documents = load_pattern(CHARTS / "pieces-basic")
+    del documents["pieces/strip.rows.json"]
+    (finding,) = verify_pattern(manifest, documents).findings
+    assert (finding.code, finding.where["path"]) == ("form.file", "pieces/strip.rows.json")
+
+
+def test_a_broken_document_is_reported_where_it_is():
+    manifest, documents = load_pattern(CHARTS / "pieces-basic")
+    documents["pieces/strip.rows.json"]["rows"][0]["text"] = 7
+    report = verify_pattern(manifest, documents)
+    assert report.findings == () and report.refused
+    assert {path: [f.code for f in r.findings] for path, r in report.documents if r.findings} == {
+        "pieces/strip.rows.json": ["form.unreadable"]
+    }
+
+
+@pytest.mark.parametrize(
+    "bad", [[], None, {"charts": 3}, {"charts": [3]}, {"pieces": {}}, {"pieces": [None]}, {"assembly": "x"}]
+)
+def test_json_that_is_no_manifest_is_unreadable(bad):
+    manifest, documents = load_pattern(CHARTS / "pieces-basic")
+    report = verify_pattern(manifest | bad if isinstance(bad, dict) else bad, documents)
+    assert [f.code for f in report.findings] == ["form.unreadable"]
+
+
+@pytest.mark.parametrize("bad", [[], None, {"rows": 3}, {"rows": [None]}, {"rows": [{"from": "1"}]}])
+def test_json_that_is_no_rows_document_is_unreadable(bad):
+    doc = read(CHARTS / "pieces-basic" / "pieces" / "strip.rows.json")
+    report = verify_rows(doc | bad if isinstance(bad, dict) else bad)
+    assert [f.code for f in report.findings] == ["form.unreadable"]
+
+
+def test_a_pattern_report_is_json():
+    d = json.loads(json.dumps(verify_pattern(*load_pattern(CHARTS / "pieces-basic")).to_dict()))
+    assert d["subject"] == {"kind": "pattern", "id": "pieces-basic"}
+    assert [(x["path"], x["subject"]["kind"]) for x in d["documents"]] == [
+        ("charts/final-sc/chart.json", "chart"),
+        ("pieces/strip.rows.json", "rows"),
+        ("pieces/fin.rows.json", "rows"),
+        ("pieces/strap.rows.json", "rows"),
+    ]
+    assert d["findings"] == [] and d["checked"] and d["not_checked"]
 
 
 def test_the_report_is_json():

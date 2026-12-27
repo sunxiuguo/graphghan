@@ -67,11 +67,60 @@
       "self.stats"
     ]
   },
+  "rows": {
+    "rows-text-blank": [
+      "self.text"
+    ],
+    "rows-row-number": [
+      "self.row-number"
+    ],
+    "rows-total": [
+      "self.count"
+    ],
+    "rows-schema": [
+      "form.schema"
+    ]
+  },
+  "manifests": {
+    "manifest-stitches": [
+      "self.stats"
+    ],
+    "manifest-size": [
+      "self.stats"
+    ],
+    "manifest-another-chart": [
+      "form.id"
+    ],
+    "manifest-another-strip": [
+      "form.id"
+    ],
+    "manifest-missing-file": [
+      "form.file"
+    ],
+    "manifest-schema": [
+      "form.schema"
+    ],
+    "manifest-id": [
+      "form.manifest"
+    ],
+    "manifest-no-pieces": [
+      "form.pieces"
+    ]
+  },
   "refused": {
     "foundation-too-short": "work.foundation",
     "gap-in-row": "work.row-gap",
     "row-without-stitches": "work.row-empty",
     "two-no-stitch-codes": "form.no-stitch",
     "written-wrong-length": "form.written"
+  },
+  "refused_rows": {
+    "rows-gap": "form.entries",
+    "rows-open-not-last": "form.entries"
+  },
+  "refused_manifests": {
+    "piece-names-missing-chart": "form.pieces",
+    "chart-no-piece-names": "form.pieces",
+    "default-not-first-chart-piece": "form.pieces"
   }
 }
