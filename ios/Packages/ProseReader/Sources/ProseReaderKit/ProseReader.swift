@@ -69,7 +69,7 @@ public struct ProseReader: Sendable {
             }
         case .cloud:
             // The cloud model's type is in the macOS 27 / iOS 27 SDKs (Swift 6.4); an older
-            // toolchain, like CI's Xcode 26.2, builds the on-device path alone.
+            // toolchain builds the on-device path alone.
             #if compiler(>=6.4)
             if #available(macOS 27.0, iOS 27.0, *) {
                 switch PrivateCloudComputeLanguageModel().availability {
@@ -120,9 +120,9 @@ public struct ProseReader: Sendable {
     public static let busyMessage = ReaderFailure.modelBusy
 
     /// The model refusing to answer because it is being asked too often. The `GenerationError`
-    /// case is the one CI's iOS 26 SDK names and is how this is decided on the devices the app
-    /// ships to; the text below is a fallback for an iOS 27 device, which reports the same
-    /// refusal as `LanguageModelError.rateLimited`, a type that SDK has no name for.
+    /// case is how an iOS 26 device reports it; the text below is a fallback for an iOS 27 device,
+    /// which reports the same refusal as `LanguageModelError.rateLimited`, a type the iOS 26 SDK
+    /// has no name for.
     static func isBusy(_ error: any Error) -> Bool {
         if let error = error as? LanguageModelSession.GenerationError {
             if case .rateLimited = error { return true }
@@ -145,10 +145,10 @@ public struct ProseReader: Sendable {
     /// rate limited"), matched whatever its case. Both are anchored at word boundaries, so a
     /// `notRateLimited` from somewhere else is not swept in with them.
     ///
-    /// Reached only for an error whose type this SDK cannot name -- an iOS 27 device's
-    /// `LanguageModelError`. An error this SDK does name is decided by its case above and never
-    /// by its prose, or a `decodingFailure` whose context happens to mention a rate limit would
-    /// be waited out as one.
+    /// Reached only for an error that is not a `GenerationError` -- an iOS 27 device's
+    /// `LanguageModelError`. A `GenerationError` is decided by its case above and never by its
+    /// prose, or a `decodingFailure` whose context happens to mention a rate limit would be
+    /// waited out as one.
     static func describes(_ error: any Error, caseName: String, words: String) -> Bool {
         let text = String(describing: error)
         if text.range(of: "\\b\(caseName)\\b", options: .regularExpression) != nil { return true }

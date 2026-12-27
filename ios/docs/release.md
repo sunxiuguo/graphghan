@@ -14,6 +14,23 @@ distribution on, so every processed build reaches the team without review; the e
 it off, so an outside tester gets a build only when one is added to that group by hand (step 5 under
 "Shipping a build"). Nothing in the workflow adds a build to a group.
 
+## Which Xcode
+
+Three places pin it, and they move together: `XCODE_VERSION` in both macOS jobs of `ci.yml` and in
+`testflight.yml`. All three are on **27.3** (iOS 27.3 SDK, Swift 6.4) on GitHub's `xcode-27` runner,
+which is a macOS 27 image that carries only Xcode 27 releases. The app still runs on iOS 17 and
+later; the SDK is what it is built with, not what it needs.
+
+- From April 2027 App Store Connect refuses an upload built with anything older than Xcode 27
+  (ITMS-90725, first seen on build 37).
+- `SIMULATOR_OS` is a separate number. The image has Xcode 27.3 but no iOS 27.3 simulator runtime, so
+  the app tests run on iOS 27.2.
+- `.github/actionlint.yaml` declares the `xcode-27` label, which the pinned actionlint does not know.
+- `.revyl/config.yaml` names a Revyl image, used only by `revyl build`. Revyl stops at 27.2 for now.
+- The first upload from a new Xcode is only proven by a merge. Before one, run the TestFlight
+  workflow by hand on the branch with `validate_only` ticked: it archives, signs, exports and has
+  Apple validate the result, and uploads nothing to TestFlight.
+
 ## One-time setup
 
 Done once per account/app; the state persists in the Apple developer portal, App Store Connect, and the repository secrets.

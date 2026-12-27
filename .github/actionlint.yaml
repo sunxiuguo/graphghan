@@ -1,0 +1,6 @@
+# actionlint checks `runs-on` against the hosted labels it was released with, and the pinned version
+# predates GitHub's `xcode-27` image. Listing it here is how actionlint is told about a label; drop
+# this file once a newer actionlint knows it.
+self-hosted-runner:
+  labels:
+    - xcode-27
