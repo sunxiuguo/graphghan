@@ -15,6 +15,16 @@ public enum RowsError: Error, Equatable {
     case unknownCode(entry: Int, code: String)
     case idMismatch(expected: String, found: String)
     case malformed(String)
+
+    /// The code both readers give this problem (docs/chart-format.md §Verification).
+    public var code: String {
+        switch self {
+        case .unsupportedSchema: "form.schema"
+        case .empty, .gap, .openNotLast, .noEnd, .badRange, .badCount, .unknownCode: "form.entries"
+        case .idMismatch: "form.id"
+        case .malformed: "form.unreadable"
+        }
+    }
 }
 
 /// A written-rows document (schema 1, spec 2026-09-25 §5.2): a piece that is not a grid. Each
@@ -54,6 +64,9 @@ public struct RowsDocument: Sendable, Equatable {
         let notes: [Note]?
     }
 
+    /// No piece has a million rows, or a row a million stitches: past that they may not be added up.
+    private static let most = 1_000_000
+
     /// Decodes and validates: refuses what cannot be worked as written (gaps, a misplaced open end).
     public static func load(_ data: Data) throws -> RowsDocument {
         let raw: Raw
@@ -69,7 +82,7 @@ public struct RowsDocument: Sendable, Equatable {
         for (i, e) in raw.rows.enumerated() {
             guard e.from == expected else { throw RowsError.gap(row: expected) }
             if let to = e.to {
-                guard to >= e.from else { throw RowsError.badRange(entry: i) }
+                guard to >= e.from, to <= most else { throw RowsError.badRange(entry: i) }
                 expected = to + 1
             } else {
                 guard e.repeatText != nil else { throw RowsError.noEnd(entry: i) }
@@ -77,7 +90,7 @@ public struct RowsDocument: Sendable, Equatable {
             }
         }
         for (i, e) in raw.rows.enumerated() {
-            if let n = e.count, n < 1 { throw RowsError.badCount(entry: i) }
+            if let n = e.count, n < 1 || n > most { throw RowsError.badCount(entry: i) }
             if let code = e.code, !RunString.isValidCode(code) || !codes.contains(code) { throw RowsError.unknownCode(entry: i, code: code) }
         }
         let computed = computeID(raw.rows)

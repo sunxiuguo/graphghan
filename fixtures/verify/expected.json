@@ -17,7 +17,127 @@
     "passes-grid-row-outside": "work.passes",
     "foundation-chain-a-string": "form.foundation",
     "foundation-first-stitch-a-string": "form.foundation",
-    "palette-name-empty": "form.palette"
+    "palette-name-empty": "form.palette",
+    "schema-unknown": "form.schema",
+    "size-too-wide": "form.size",
+    "foundation-into-far-away": "work.foundation",
+    "foundation-past-the-largest-number": "work.foundation",
+    "pattern-without-a-version": "form.unreadable",
+    "passes-one-missing": "work.cover",
+    "passes-empty": "work.cover",
+    "passes-part-of-a-row": "work.cover",
+    "passes-a-row-twice": "work.cover",
+    "passes-a-pass-with-no-runs": "work.passes",
+    "passes-x0-far-away": "work.passes",
+    "passes-run-too-long": "work.passes",
+    "passes-wrong-colour-unplaced": "work.passes",
+    "passes-second-half-unplaced": "work.passes",
+    "passes-per-row-zero": "form.technique",
+    "passes-per-row-without-passes": "form.technique"
+  },
+  "opens": {
+    "foundation-on-a-tile-chart": [],
+    "rows-with-leading-zeros": [],
+    "passes-without-x0": [],
+    "passes-without-grid-row": [],
+    "passes-without-direction": [],
+    "written-blank": [
+      "self.text"
+    ],
+    "written-reversed": [
+      "self.row-number",
+      "self.row-number",
+      "self.row-number",
+      "self.row-number",
+      "self.count",
+      "self.count"
+    ],
+    "written-total": [
+      "self.count"
+    ],
+    "written-total-with-the-chain": [],
+    "written-total-without-the-chain": [
+      "self.count"
+    ],
+    "written-from-row-58": [],
+    "written-from-row-58-in-ranges": [],
+    "written-without-totals": [],
+    "stats-stitches": [
+      "self.stats"
+    ],
+    "stats-counts": [
+      "self.stats"
+    ],
+    "stats-size": [
+      "self.stats"
+    ],
+    "stats-size-of-three": [
+      "self.stats"
+    ],
+    "stats-colour-changes-false": [
+      "self.stats"
+    ],
+    "stats-size-without-a-gauge-that-gives-one": [],
+    "stats-colour-changes": [
+      "self.stats"
+    ]
+  },
+  "rows": {
+    "rows-text-blank": [
+      "self.text"
+    ],
+    "rows-row-number": [
+      "self.row-number"
+    ],
+    "rows-total": [
+      "self.count"
+    ],
+    "rows-too-many": [
+      "form.entries"
+    ],
+    "rows-whole-number-float": [],
+    "rows-from-row-58": [],
+    "rows-schema": [
+      "form.schema"
+    ]
+  },
+  "manifests": {
+    "manifest-stitches": [
+      "self.stats"
+    ],
+    "manifest-size": [
+      "self.stats"
+    ],
+    "manifest-another-chart": [
+      "form.id"
+    ],
+    "manifest-another-strip": [
+      "form.id"
+    ],
+    "manifest-missing-file": [
+      "form.file"
+    ],
+    "manifest-schema": [
+      "form.schema"
+    ],
+    "manifest-id": [
+      "form.manifest"
+    ],
+    "manifest-no-default": [
+      "form.manifest"
+    ],
+    "manifest-piece-id": [
+      "form.pieces"
+    ],
+    "manifest-copies": [
+      "form.pieces"
+    ],
+    "manifest-piece-without-a-title": [
+      "form.unreadable"
+    ],
+    "manifest-no-pieces": [
+      "form.pieces"
+    ]
   },
   "refused": {
     "foundation-too-short": "work.foundation",
@@ -25,5 +145,14 @@
     "row-without-stitches": "work.row-empty",
     "two-no-stitch-codes": "form.no-stitch",
     "written-wrong-length": "form.written"
+  },
+  "refused_rows": {
+    "rows-gap": "form.entries",
+    "rows-open-not-last": "form.entries"
+  },
+  "refused_manifests": {
+    "piece-names-missing-chart": "form.pieces",
+    "chart-no-piece-names": "form.pieces",
+    "default-not-first-chart-piece": "form.pieces"
   }
 }

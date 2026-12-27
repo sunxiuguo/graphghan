@@ -114,6 +114,10 @@ public struct Chart: Sendable {
 
     public var foundation: ChartDocument.Foundation? { document.foundation }
 
+    /// How many explicit passes work each grid row: 1 unless the chart states another number, as
+    /// Tunisian does with 2.
+    public var passesPerRow: Int { document.technique["passes_per_row"]?.intValue ?? 1 }
+
     /// What one grid cell is. `.stitch` unless the chart says otherwise.
     public var cellKind: CellKind { document.chart.cell?.kind ?? .stitch }
 
@@ -140,6 +144,8 @@ public struct Chart: Sendable {
         let g = document.gauge
         let w = Double(width) / (g.stitches / g.over.value)
         let h = Double(height) / (g.rows / g.over.value)
+        // A gauge can be so small or so large that no number holds the size.
+        guard w.isFinite, h.isFinite else { return nil }
         return FinishedSize(width: (w * 10).rounded() / 10, height: (h * 10).rounded() / 10, unit: g.over.unit)
     }
 
@@ -157,9 +163,10 @@ public struct Chart: Sendable {
 
     init(document: ChartDocument, verifyID: Bool) throws {
         guard document.schema == 2 || document.schema == 3 else { throw ChartError.unsupportedSchema(document.schema) }
-        // The schema's minimum is 1 for both; an empty grid would divide by zero in the size and
-        // strip math and index nothing safely.
-        guard document.chart.width >= 1, document.chart.height >= 1 else {
+        // An empty grid would divide by zero in the size and strip math and index nothing safely; one
+        // with a side of more than 10,000 (70 feet of stitches) is no blanket, and asks for the memory.
+        let sides = 1 ... 10_000
+        guard sides.contains(document.chart.width), sides.contains(document.chart.height) else {
             throw ChartError.invalidSize(width: document.chart.width, height: document.chart.height)
         }
         guard document.palette.count <= 255 else { throw ChartError.tooManyColors(document.palette.count) }
@@ -194,7 +201,7 @@ public struct Chart: Sendable {
             var runs: [GridRun] = []
             for (code, count) in parsed {
                 guard let ci = index[code] else { throw ChartError.unknownCode(row: y, code: code) }
-                guard x + count <= width else { throw ChartError.rowSum(row: y, got: parsed.reduce(0) { $0 + $1.count }, expected: width) }
+                guard count <= width - x else { throw ChartError.rowSum(row: y, got: parsed.reduce(0) { $0 &+ $1.count }, expected: width) }
                 for i in 0..<count { cells[y * width + x + i] = UInt8(ci) }
                 runs.append(GridRun(colorIndex: ci, count: count, x0: x))
                 x += count
@@ -208,20 +215,25 @@ public struct Chart: Sendable {
             }
             runsByRow.append(runs)
         }
-        try Chart.checkTechnique(document.technique)
+        try Chart.checkTechnique(document.technique, hasPasses: document.passes != nil)
         if let passes = document.passes, passes.arrayValue == nil { throw ChartError.passesNotAList }
         if verifyID {
             let expected = ChartID.compute(codes: document.palette.map(\.code), rows: document.rows, technique: document.technique,
                                            passes: document.passes, cell: document.chart.cellRaw, noStitch: marked.first)
             guard expected == document.chart.id else { throw ChartError.idMismatch(expected: expected, found: document.chart.id) }
         }
-        if let foundation = document.foundation {
+        // The chain is counted in stitches, so the rule holds only where a cell is one (#265).
+        if let foundation = document.foundation, (document.chart.cell?.kind ?? .stitch) == .stitch {
             // Pass 1 works the bottom row unless the technique starts at the top (WorkSequence),
             // and a shaped row 1 is its stitches, not the chart's width (spec §5.1).
             let y1 = document.techniqueStart == "bottom" ? height - 1 : 0
             let first = Chart.pass1Stitches(noStitchIndex: noStitchIndex, width: width, passes: document.passes, y1Runs: runsByRow[y1])
-            let needed = first + (foundation.firstStitchIn ?? 1) - 1
-            guard foundation.chain >= needed else { throw ChartError.foundationTooShort(chain: foundation.chain, needed: needed) }
+            let into = foundation.firstStitchIn ?? 1
+            // `into` is whatever the file says, from 1 up: past the largest number, no chain is enough.
+            let (needed, tooMany) = first.addingReportingOverflow(into - 1)
+            guard !tooMany, foundation.chain >= needed else {
+                throw ChartError.foundationTooShort(chain: foundation.chain, needed: tooMany ? .max : needed)
+            }
         }
         if let written = document.written {
             let passCount = document.passes?.arrayValue?.count ?? height
@@ -241,13 +253,17 @@ public struct Chart: Sendable {
     /// `technique` is hashed raw, so its values are checked here rather than decoded: a type, and
     /// `start`, `first_side` and `rs_direction` inside their enums when present. Mirrors
     /// graphghan.chartdoc.TECHNIQUE_ENUMS.
-    private static func checkTechnique(_ technique: JSONValue) throws {
+    private static func checkTechnique(_ technique: JSONValue, hasPasses: Bool) throws {
         guard let object = technique.objectValue else { throw ChartError.invalidTechnique(field: "technique") }
         guard let type = object["type"]?.stringValue, !type.isEmpty else { throw ChartError.invalidTechnique(field: "type") }
         let allowed = [("start", ["bottom", "top"]), ("first_side", ["RS", "WS"]), ("rs_direction", ["rtl", "ltr"])]
         for (field, values) in allowed {
             guard let value = object[field] else { continue }
             guard let string = value.stringValue, values.contains(string) else { throw ChartError.invalidTechnique(field: field) }
+        }
+        // Only a chart that lists its passes can work a row more than once.
+        if let value = object["passes_per_row"] {
+            guard case .int(let n) = value, n >= 1, hasPasses else { throw ChartError.invalidTechnique(field: "passes_per_row") }
         }
     }
 
@@ -266,8 +282,10 @@ public struct Chart: Sendable {
             guard let runsRaw = list[0].objectValue?["runs"]?.arrayValue, !runsRaw.isEmpty else { return width }
             var total = 0
             for r in runsRaw {
-                guard let count = r.objectValue?["count"]?.intValue else { return width }
-                total += count
+                guard let count = r.objectValue?["count"]?.intValue, count <= width else { return width }
+                let (sum, overflow) = total.addingReportingOverflow(count)  // a count may be below zero here
+                guard !overflow else { return width }
+                total = sum
             }
             return total
         }

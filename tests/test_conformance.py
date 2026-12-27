@@ -31,6 +31,7 @@ def test_fixture_set_matches_spec():
         "two-letter-codes",
         "layers-stitch",
         "explicit-passes",
+        "tunisian-passes",
         "unknown-technique",
         "filet-blocks",
         "tiles-gauge",
@@ -302,6 +303,7 @@ FINISHED_SIZES_BEFORE_48 = {
     "layers-stitch": (3.4, 0.5, "in"),
     "minimal-rounds": (4.0, 3.0, "in"),
     "minimal-rows": (4.0, 3.0, "in"),
+    "tunisian-passes": (1.1, 0.5, "in"),  # added in #265, declaring no pairing either
     "two-letter-codes": (3.4, 0.5, "in"),
     "unknown-technique": (0.9, 0.5, "in"),
     "shaped-basic": (2.0, 1.2, "in"),

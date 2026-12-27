@@ -15,7 +15,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "variant", "gauge_key", "default", "path", "preview", "width", "height"],
+        "required": ["id", "variant", "gauge_key", "default", "path", "preview", "width", "height", "stitch", "colors", "stitches", "changes_per_row", "yards_est"],
         "properties": {
           "id": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
           "default": { "type": "boolean" },
@@ -33,7 +33,7 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
           "title": { "type": "string", "minLength": 1 },
-          "make": { "type": "integer", "minimum": 1 },
+          "make": { "type": "integer", "minimum": 1, "maximum": 1000000 },
           "chart": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
           "rows": { "type": "string" },
           "rows_id": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },

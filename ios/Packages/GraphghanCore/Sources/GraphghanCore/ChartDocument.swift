@@ -198,11 +198,14 @@ public struct ChartDocument: Decodable, Sendable {
     public let foundation: Foundation?
     /// The pattern's own row text, one per pass (schema 3 §Shaped rows); not in the id.
     public let written: [String]?
+    /// The numbers the file states about itself, untouched: `Agreement` compares them with the grid,
+    /// and nothing else reads them.
+    public let stats: JSONValue?
     /// `ext.graphghan.import` and the like; nil when the document has none. Never validated.
     public let ext: JSONValue?
 
     enum CodingKeys: String, CodingKey {
-        case schema, pattern, chart, generator, palette, rows, layers, gauge, technique, passes, instructions, foundation, written, ext
+        case schema, pattern, chart, generator, palette, rows, layers, gauge, technique, passes, instructions, foundation, written, stats, ext
     }
 
     public init(from decoder: Decoder) throws {
@@ -221,6 +224,7 @@ public struct ChartDocument: Decodable, Sendable {
         instructions = try c.decodeIfPresent([Instruction].self, forKey: .instructions) ?? []
         foundation = try c.decodeIfPresent(Foundation.self, forKey: .foundation)
         written = try c.decodeIfPresent([String].self, forKey: .written)
+        stats = (try? c.decodeIfPresent(JSONValue.self, forKey: .stats)) ?? nil  // never a reason not to open
         let rawExt = try c.decodeIfPresent(JSONValue.self, forKey: .ext)
         ext = rawExt == .null ? nil : rawExt
     }

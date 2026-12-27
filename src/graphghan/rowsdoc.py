@@ -10,6 +10,8 @@ import hashlib
 import json
 
 from .chartdoc import CODE_RE
+from .findings import Finding
+from .shape import Maybe, misfit
 
 ROWS_SCHEMA = 1
 _ID_KEYS = ("from", "to", "text", "count", "code", "repeat")
@@ -20,55 +22,98 @@ def _canonical(obj) -> bytes:
 
 
 def rows_id(entries: list[dict]) -> str:
-    """The document's id: its rows, not its titles. An absent key stays absent, never null."""
-    rows = [{k: e[k] for k in _ID_KEYS if k in e} for e in entries]
+    """The document's id: its rows, not its titles. An absent or null key stays absent, and 6.0 is 6."""
+    rows = [{k: _plain(e[k]) for k in _ID_KEYS if e.get(k) is not None} for e in entries]
     return "sha256:" + hashlib.sha256(_canonical({"rows": rows})).hexdigest()
+
+
+def _plain(v):
+    return int(v) if isinstance(v, float) and v.is_integer() else v
 
 
 def _is_int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+ROWS_SHAPE = {
+    "schema": "whole",
+    "id": "text",
+    "piece": {"title": "text"},
+    "palette": Maybe([{"code": "text", "name": "text", "hex": "text"}]),
+    "rows": [
+        {
+            "label": "text",
+            "from": "whole",
+            "to": Maybe("whole"),
+            "text": "text",
+            "count": Maybe("whole"),
+            "code": Maybe("text"),
+            "repeat": Maybe("text"),
+        }
+    ],
+    "source": Maybe({"pages": Maybe(["whole"])}),
+    "notes": Maybe([{"title": "text", "text": "text"}]),
+}
+# No piece has a million rows, or a row a million stitches: past that a reader may not add them up.
+MOST = 1_000_000
+
+
 def validate_rows_document(doc: dict) -> list[str]:
+    """Why this document must not be written or opened, as sentences; empty when it may be."""
+    return [f.message for f in rows_findings(doc)]
+
+
+def rows_findings(doc: dict) -> list[Finding]:
     """What the JSON Schema cannot say: the rows tile 1..N, only the last is open, codes exist, the id."""
-    problems: list[str] = []
+    out: list[Finding] = []
+
+    def refuse(code: str, message: str, **where) -> None:
+        out.append(Finding(code, message, where=where))
+
+    unreadable = misfit(doc, ROWS_SHAPE)
+    if unreadable is not None:
+        refuse("form.unreadable", unreadable)
+        return out
     if doc.get("schema") != ROWS_SCHEMA:
-        problems.append(f"schema {doc.get('schema')!r} is not {ROWS_SCHEMA}")
-    entries = doc.get("rows")
-    if not isinstance(entries, list) or not entries:
-        return problems + ["rows is empty"]
-    codes = {p.get("code") for p in doc.get("palette") or [] if isinstance(p, dict)}
+        refuse("form.schema", f"schema {doc.get('schema')!r} is not {ROWS_SCHEMA}")
+    entries = doc["rows"]
+    if not entries:
+        refuse("form.entries", "rows is empty")
+        return out
+    codes = [p["code"] for p in doc.get("palette") or []]
     expected = 1
     for i, e in enumerate(entries):
-        if not isinstance(e, dict):
-            problems.append(f"rows[{i}] is not an object")
-            return problems
-        start, end = e.get("from"), e.get("to")
-        if not _is_int(start) or start != expected:
-            problems.append(f"rows[{i}] starts at {start!r}; row {expected} is missing or printed twice")
-            return problems
+        start, end = e["from"], e.get("to")
+        if start != expected:
+            message = f"rows[{i}] starts at {start!r}; row {expected} is missing or printed twice"
+            refuse("form.entries", message, index=i)
+            return out
         if end is None:
-            if "repeat" not in e:
-                problems.append(f"rows[{i}] has no `to` and no `repeat`")
+            if e.get("repeat") is None:
+                refuse("form.entries", f"rows[{i}] has no `to` and no `repeat`", index=i)
             elif i != len(entries) - 1:
-                problems.append(f"rows[{i}] is open-ended; only the last entry may be")
+                refuse("form.entries", f"rows[{i}] is open-ended; only the last entry may be", index=i)
             expected = None
-        elif not _is_int(end) or end < start:
-            problems.append(f"rows[{i}].to {end!r} is before its `from` {start}")
-            return problems
+        elif end < start:
+            refuse("form.entries", f"rows[{i}].to {end!r} is before its `from` {start}", index=i)
+            return out
+        elif end > MOST:
+            refuse("form.entries", f"rows[{i}].to {end!r} is more rows than a piece can have", index=i)
+            return out
         else:
             expected = end + 1
-        if "count" in e and (not _is_int(e["count"]) or e["count"] < 1):
-            problems.append(f"rows[{i}].count {e['count']!r} is not a positive integer")
-        if "code" in e and (
-            not isinstance(e["code"], str) or not CODE_RE.match(e["code"]) or e["code"] not in codes
-        ):
-            problems.append(f"rows[{i}] uses code {e.get('code')!r}, which is not in the palette")
+        count, code = e.get("count"), e.get("code")
+        if count is not None and count < 1:
+            refuse("form.entries", f"rows[{i}].count {count!r} is not a positive integer", index=i)
+        elif count is not None and count > MOST:
+            refuse("form.entries", f"rows[{i}].count {count!r} is more stitches than a row can have", index=i)
+        if code is not None and (not CODE_RE.match(code) or code not in codes):
+            refuse("form.entries", f"rows[{i}] uses code {code!r}, which is not in the palette", index=i)
         if expected is None:
             break
     if doc.get("id") != rows_id(entries):
-        problems.append(f"id {doc.get('id')!r} does not match the rows ({rows_id(entries)})")
-    return problems
+        refuse("form.id", f"id {doc.get('id')!r} does not match the rows ({rows_id(entries)})")
+    return out
 
 
 def total_rows(doc: dict) -> int | None:
@@ -77,7 +122,7 @@ def total_rows(doc: dict) -> int | None:
 
 
 def _all_counted(doc: dict) -> bool:
-    return all("count" in e for e in doc["rows"])
+    return all(e.get("count") is not None for e in doc["rows"])
 
 
 def total_stitches(doc: dict) -> int | None:
@@ -92,7 +137,7 @@ def stitches_before(doc: dict, row: int) -> int | None:
         return None
     total = 0
     for e in doc["rows"]:
-        last = e.get("to", row - 1)
+        last = row - 1 if e.get("to") is None else e["to"]
         n = max(0, min(last, row - 1) - e["from"] + 1)
         total += n * e["count"]
     return total
@@ -106,12 +151,12 @@ def pass_at(doc: dict, row: int) -> dict | None:
         end = e.get("to")
         if row < e["from"] or (end is not None and row > end):
             continue
-        k = row - e["from"] + 1
+        k = int(row - e["from"] + 1)
         if end is None:
             label = f"{e['label']} ({k})"
         elif end == e["from"]:
             label = e["label"]
         else:
-            label = f"{e['label']} ({k} of {end - e['from'] + 1})"
+            label = f"{e['label']} ({k} of {int(end - e['from'] + 1)})"
         return {"label": label, "text": e["text"], "count": e.get("count"), "code": e.get("code"), "entry": i}
     return None

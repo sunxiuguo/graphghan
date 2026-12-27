@@ -161,7 +161,8 @@ palette entry may carry `"stitch": false`; its cells are the ground nobody works
   `single_stitch_runs`, and the manifest's `colors` and `stitches`. `stats.size_in` and the
   manifest `size` stay the bounding box. The foundation rule reads the stitches of pass 1 (the
   first explicit pass when the chart lists passes, else the grid row pass 1 works):
-  `chain ≥ stitches(pass 1) + first_stitch_in − 1`.
+  `chain ≥ stitches(pass 1) + first_stitch_in − 1`. It holds only where a cell is a stitch: a
+  corner-to-corner blanket starts `ch 6` whatever its width.
 - **`written`**, optional at either schema: an array of strings, one per pass in pass order, the
   pattern's own row instruction. Readers show it beside the pass; it is not in the chart id. Its
   length MUST equal the pass count.
@@ -243,7 +244,12 @@ Pass shape (explicit `passes` use the same keys; `side`, `direction`, `grid_row`
 ```
 
 `grid_row` is the 0-based row index into `rows` (top is 0); `x0` is the leftmost grid column of the
-run regardless of reading direction.
+run regardless of reading direction. A run without `x0` starts where the run before it ended, and the
+pass's first run at the edge of the row's stitches that `direction` begins from; a pass that begins
+anywhere else MUST state `x0`. Placed that way, every run has to lie over its own colour, and together
+the passes have to work every stitch exactly `technique.passes_per_row` times: readers MUST refuse a
+chart that misses or repeats one. When a pass has no `grid_row`, or needs its `direction` to place a run
+and has none, nothing is proved and a report lists `work.cover` as not checked.
 
 - `rows`: pass `k` uses grid row `height - k` when `start` is `bottom` (default), else `k - 1`.
   Sides alternate from `first_side` (default `RS`). RS passes read `rs_direction` (default
@@ -258,6 +264,9 @@ run regardless of reading direction.
   of the values above. Readers MUST refuse any other value: `"Bottom"` read as "not bottom" works
   the chart upside down.
 - `passes`, when present, is a list and overrides derivation whatever `type` says.
+- `passes_per_row`, optional and only with `passes`: how many passes work each grid row, a JSON
+  integer of at least 1. Absent means 1. Tunisian states 2, a forward pass and a return pass over the
+  same stitches. Like the rest of `technique` it is in the chart id.
 
 ### Instructions, stats, ext
 
@@ -300,7 +309,8 @@ A piece that is not a grid: `pieces/<piece-id>.rows.json`.
 - A pass is one row: an entry from 27 to 86 is 60 passes, each labelled `R 27 - 86 (k of 60)`.
 - `id` is `"sha256:" + hex(sha256(canonical))` over `{"rows": [each entry's from, to, text, count,
   code, repeat]}` with the chart id's serialisation rules. Titles, palette names and notes are not
-  in it. An absent optional key is left out of its entry, never written as null.
+  in it. An absent optional key is left out of its entry. A whole number is written as one: `6.0` is hashed as `6`. Writers MUST NOT write null for one; readers
+  read it as absent, in the id too.
 - `schema/rows.schema.json` is the schema.
 
 Derived numbers: `total_rows` is the last entry's `to`, absent when the piece is open-ended.
@@ -500,13 +510,17 @@ absent. Writers MUST NOT write one: the schema refuses it.
 A check gives a **finding**: a `code`, a `severity`, a `certainty`, where it is, and a sentence for a
 person. The codes are the contract between readers; the sentences are not, and may differ.
 
-- `severity` is `refuse` (do not write or open the document), `warn` or `info`.
+- `severity` is `refuse` (do not write or open the document), `ask`, `warn` or `info`. An `ask` is
+  proved wrong, but the document cannot say which side is the mistake: the chart has 5 stitches in a
+  row whose text ends `[9]`. Writers MUST NOT write a document with one, importers put it to the
+  maker, and readers open the document and show it.
 - `certainty` is `proved` or `likely`. Only a `proved` finding may refuse.
 
-`graphghan.verify.verify_chart` returns a report of every finding on a chart document, the codes it
-checked, and a `not_checked` list saying what nobody looked at. `chartdoc.validate_document` is the
-`refuse` findings' sentences. The Swift reader throws the first problem it meets, and
-`ChartError.code` and `SequenceError.code` give its code.
+`graphghan.verify` gives a report: `verify_chart` for a chart document, `verify_rows` for a written-rows
+document, and `verify_pattern` for a manifest and every file it names, with one report for each inside
+it. A report has every finding, the codes it checked, and a `not_checked` list saying what nobody
+looked at. The `validate_*` functions are the `refuse` findings' sentences. The Swift reader throws the
+first problem that refuses, and the error's `code` gives its code; `Agreement` returns the ones that ask.
 
 | Code | Severity | Fires when |
 |---|---|---|
@@ -515,21 +529,48 @@ checked, and a `not_checked` list saying what nobody looked at. `chartdoc.valida
 | `form.no-stitch` | refuse | more than one no-stitch colour, or one outside schema 3 |
 | `form.gauge` | refuse | a gauge number is not finite and above zero, or a unit is unknown |
 | `form.boundary` | refuse (Python) | `gauge.boundary` is malformed; the Swift reader reads it as absent |
-| `form.technique` | refuse | `technique` has no type, or an unknown `start`, `first_side` or `rs_direction` |
+| `form.technique` | refuse | `technique` has no type, an unknown `start`, `first_side` or `rs_direction`, or a `passes_per_row` that is no whole number or has no `passes` |
 | `form.passes` | refuse | `passes` is not a list |
 | `form.foundation` | refuse | a foundation number is not a whole number of at least 1 |
 | `form.cell-kind` | refuse | `chart.cell` is malformed or its kind unknown |
 | `form.layers` | refuse (Python) | a layer does not overlay the grid; the Swift reader does not use layers |
 | `form.stats` | refuse (Python) | `stats` counts stitches on a chart whose cell is not a stitch |
 | `form.written` | refuse | `written` is not one string per pass |
-| `form.id` | refuse | `chart.id` does not match the content |
-| `form.schema`, `form.size`, `form.limits` | refuse (Swift) | an unknown schema number, an empty grid, or more than 255 colours |
+| `form.id` | refuse | an id does not match the content, or the manifest lists a file under another id |
+| `form.unreadable` | refuse | the file is not the kind of document it should be: a key every reader needs is missing or has the wrong type |
+| `form.archive` | refuse (Swift) | the `.graphghan` file is not a zip the reader opens |
+| `form.file` | refuse | the manifest, or a file it names, is not there |
+| `form.manifest` | refuse | the manifest's id, its default chart or a path in it is unusable, or it lists no charts and no pieces |
+| `form.pieces` | refuse | `pieces` or `assembly` breaks a rule of §Pattern manifest |
+| `form.entries` | refuse | a written-rows entry breaks a rule of §Written-rows document |
+| `form.schema`, `form.size`, `form.limits` | refuse | an unknown schema number; an empty grid, or a side longer than 10,000; more than 255 colours |
 | `work.row-empty` | refuse | a grid row has no stitches |
 | `work.row-gap` | refuse | a grid row has a no-stitch cell between stitches |
-| `work.foundation` | refuse | the foundation is too short for row 1 |
-| `work.passes` | refuse | an explicit pass is malformed, off the grid, not the grid's colours (Python) or empty (Swift) |
+| `work.foundation` | refuse | the foundation is too short for row 1, on a chart whose cell is a stitch |
+| `work.passes` | refuse | an explicit pass is malformed, off the grid, not the grid's colours, or empty |
+| `work.cover` | refuse | the explicit passes do not work every stitch exactly `passes_per_row` times |
 | `work.order` | info | the technique has no working order, so the chart is for looking at only |
+| `self.text` | ask | a `written` entry, or a written-rows entry's `text`, is blank |
+| `self.row-number` | ask | the words for a row are labelled with another row's number |
+| `self.count` | ask | the total a row's words end with is not its pass's, or its entry's `count` |
+| `self.stats` | ask | `stats`, or a manifest's chart entry, is not what the grid gives |
 | `odd.palette` | warn | two codes differ only by case |
+
+A report's `not_checked` also uses codes that no check gives yet: `src.compare`, `out.gauge`,
+`odd.shape`, `self.written` and `join.seams`.
+
+How the `self.*` checks read a line of row text, so that both readers read it alike:
+
+- A row number counts only as a label with a colon: `Row 3 (RS):`, `R 57 [←]:`, `R 2 - R 26:`. It is
+  compared with the number in the pass's own `label`. A pattern may number its rows from anywhere: when
+  every label is off by the same amount, nothing is said. Rows that count up again from 1 are a section
+  with its own numbering. A range (`R 2 - R 26:`) is right for every row it covers.
+- A total closes the text, in brackets: `(189 sts)`, `[25]`, `(14 boxes)`. A bare number or a stitch
+  word is compared only where a cell is a stitch. When `gauge.boundary.counts_as_stitch` is true a
+  total one more or one less than the pass is no mistake. Brackets after an `x` say how often, not how
+  many: `(sc, inc) x (3)` has no total.
+- A size or a mean is compared to within 0.15, because readers round a half differently. Yarn
+  estimates are not compared: no grid gives one.
 
 ## Conformance
 

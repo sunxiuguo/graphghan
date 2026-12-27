@@ -13,7 +13,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .agreement import grid_stats
 from .chartdoc import finished_size
+from .export import refuse_unsound
 from .pattern import load_pattern
 from .publish import chart_key
 
@@ -55,13 +57,25 @@ def published_docs(pattern_dir: Path) -> list[tuple[str, dict]]:
     return default[:1] + [x for x in docs if x is not default[0]]
 
 
+def shippable_docs(pattern_dir: Path) -> list[tuple[str, dict]]:
+    """`published_docs`, refused when one of them is unsound: `render` checks what it writes, but a
+    committed dist/ may be older than the check."""
+    docs = published_docs(pattern_dir)
+    for path, doc in docs:
+        try:
+            refuse_unsound(doc)
+        except ValueError as e:
+            raise ValueError(f"{pattern_dir.name}: {path}: {e}") from None
+    return docs
+
+
 def manifest(published: list[tuple[str, dict]], updated: str) -> dict:
     top = published[0][1]
     p = top["pattern"]
     charts = []
     for i, (path, doc) in enumerate(published):
         c, g, st = doc["chart"], doc["gauge"], doc["stats"]
-        size = finished_size(doc)
+        size, grid = finished_size(doc), grid_stats(doc)
         entry = {
             "id": c["id"],
             "variant": c.get("variant", ""),
@@ -77,8 +91,8 @@ def manifest(published: list[tuple[str, dict]], updated: str) -> dict:
         entry.update(
             {
                 "stitch": g.get("stitch", ""),
-                "colors": len(doc["palette"]),
-                "stitches": c["width"] * c["height"],
+                "colors": grid["colors"],
+                "stitches": grid["cells"],
                 "changes_per_row": {
                     "mean": st["color_changes_per_row"]["mean"],
                     "max": st["color_changes_per_row"]["max"],

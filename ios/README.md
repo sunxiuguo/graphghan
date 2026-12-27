@@ -23,7 +23,8 @@ Bundle id `com.tylervick.graphghan`, App Group `group.com.tylervick.graphghan`, 
   - `Network/` — HTTP client and response handling
   - `Services/` — `ProjectService`, through which every project mutation goes, and
     `BundleImporter`, through which an opened `.graphghan` file goes
-  - `Patterns/` — Patterns tab with pattern browser and chart detail
+  - `Patterns/` — Patterns tab with pattern browser and chart detail; its "Worth checking" card lists
+    where a pattern contradicts itself (GraphghanCore's `Agreement`, #265)
   - `Projects/` — Projects tab with project list and detail
   - `Work/` — full-screen Work screen
   - `UI/` — shared components (card, chip, banner, button styles), the type ramp (`Typography.swift`), preview images

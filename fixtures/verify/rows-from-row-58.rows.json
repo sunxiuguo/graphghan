@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "sha256:461b96d43a0d4dae8ce7566b624b9aa8e266b5cdc94b6472c2dd1115cbb92c1d",
+  "piece": {
+    "title": "Strip"
+  },
+  "palette": [
+    {
+      "code": "A",
+      "name": "Color A",
+      "hex": "#112233"
+    },
+    {
+      "code": "B",
+      "name": "Color B",
+      "hex": "#ffffff"
+    }
+  ],
+  "rows": [
+    {
+      "label": "R 1",
+      "from": 1,
+      "to": 1,
+      "code": "A",
+      "count": 6,
+      "text": "R 58: 6 sc"
+    },
+    {
+      "label": "R 2 - R 4",
+      "from": 2,
+      "to": 4,
+      "count": 6,
+      "text": "R 59 - R 61: 6 sc"
+    },
+    {
+      "label": "R 5",
+      "from": 5,
+      "to": 5,
+      "code": "B",
+      "count": 6,
+      "text": "R 62: 6 sc"
+    }
+  ],
+  "source": {
+    "pages": [
+      3
+    ]
+  }
+}

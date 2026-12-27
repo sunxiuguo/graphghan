@@ -251,13 +251,12 @@ def test_validate_document_non_object_palette_entry_is_reported():
     d = doc(["4A"])
     d["palette"][1] = "B"  # a bare string where an object belongs
     problems = chartdoc.validate_document(d)
-    assert "palette[1] is not an object" in problems
+    assert problems == ["palette[1] is text, not an object"]
 
 
 def test_validate_document_two_codeless_entries_are_not_duplicates():
     d = doc(["4A"])
-    del d["palette"][0]["code"]
-    del d["palette"][1]["code"]
+    d["palette"][0]["code"] = d["palette"][1]["code"] = ""
     problems = chartdoc.validate_document(d)
     assert sum("is not 1-3 letters" in p for p in problems) == 2
     assert not any("duplicate" in p for p in problems)
@@ -532,10 +531,8 @@ def test_explicit_passes_may_not_list_the_no_stitch_colour():
 def test_foundation_counts_explicit_pass_1_not_the_technique_derived_row():
     # grid_row 3 is "1N5A1N" (5 stitches); the bottom row a technique would derive is "2N3A2N"
     # (3 stitches) -- explicit passes must win, so the foundation check must use 5, not 3.
-    passes = [
-        {"label": "Row 1", "grid_row": 3, "runs": [{"code": "A", "count": 5, "x0": 1}]},
-        {"label": "Row 2", "grid_row": 4, "runs": [{"code": "A", "count": 3, "x0": 2}]},
-    ]
+    first, second, *rest = chartdoc.sequence(shaped())
+    passes = [second, first, *rest]
     short = shaped(technique={"type": "none"}, passes=passes, foundation={"chain": 5, "first_stitch_in": 2})
     problems = chartdoc.validate_document(short)
     assert any("foundation" in p for p in problems), problems
@@ -547,4 +544,4 @@ def test_written_has_one_entry_per_pass():
     ok = shaped(written=["R1", "R2", "R3", "R4", "R5"])
     assert chartdoc.validate_document(ok) == []
     assert any("written has 1" in p for p in chartdoc.validate_document(shaped(written=["R1"])))
-    assert any("list of strings" in p for p in chartdoc.validate_document(shaped(written="R1")))
+    assert any("not a list" in p for p in chartdoc.validate_document(shaped(written="R1")))

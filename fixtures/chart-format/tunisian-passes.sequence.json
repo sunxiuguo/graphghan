@@ -1,0 +1,86 @@
+{
+  "passes": [
+    {
+      "label": "Row 1 forward",
+      "side": "RS",
+      "direction": "rtl",
+      "grid_row": 1,
+      "runs": [
+        {
+          "code": "B",
+          "count": 1,
+          "x0": 3
+        },
+        {
+          "code": "A",
+          "count": 3,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 1 return",
+      "side": "RS",
+      "direction": "ltr",
+      "grid_row": 1,
+      "runs": [
+        {
+          "code": "A",
+          "count": 3,
+          "x0": 0
+        },
+        {
+          "code": "B",
+          "count": 1,
+          "x0": 3
+        }
+      ]
+    },
+    {
+      "label": "Row 2 forward",
+      "side": "RS",
+      "direction": "rtl",
+      "grid_row": 0,
+      "runs": [
+        {
+          "code": "A",
+          "count": 1,
+          "x0": 3
+        },
+        {
+          "code": "B",
+          "count": 2,
+          "x0": 1
+        },
+        {
+          "code": "A",
+          "count": 1,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 2 return",
+      "side": "RS",
+      "direction": "ltr",
+      "grid_row": 0,
+      "runs": [
+        {
+          "code": "A",
+          "count": 1,
+          "x0": null
+        },
+        {
+          "code": "B",
+          "count": 2,
+          "x0": null
+        },
+        {
+          "code": "A",
+          "count": 1,
+          "x0": null
+        }
+      ]
+    }
+  ]
+}

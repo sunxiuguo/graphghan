@@ -59,12 +59,15 @@ public struct Pass: Equatable, Sendable {
 public enum SequenceError: Error, Equatable {
     case unsupportedTechnique(String)
     case malformedPasses(String)
+    /// The explicit passes miss a stitch, or work one more often than the chart says (#265).
+    case passesDoNotCover(String)
 
     /// The code both readers give this problem (docs/chart-format.md §Verification).
     public var code: String {
         switch self {
         case .unsupportedTechnique: "work.order"
         case .malformedPasses: "work.passes"
+        case .passesDoNotCover: "work.cover"
         }
     }
 }
@@ -109,7 +112,9 @@ public struct WorkSequence: Sendable {
         // Python's `sequence()` uses `isinstance(doc.get("passes"), list)`. `Chart.init` has already
         // refused anything present that is not a list (`ChartError.passesNotAList`).
         if let raw = chart.document.passes, raw.arrayValue != nil {
-            self.init(passes: try WorkSequence.explicitPasses(raw, chart: chart), cellKind: chart.cellKind, technique: nil, turnBoundary: chart.stitch?.boundary?.kind == .turn)
+            let passes = try WorkSequence.explicitPasses(raw, chart: chart)
+            try WorkSequence.checkCover(passes, chart: chart)
+            self.init(passes: passes, cellKind: chart.cellKind, technique: nil, turnBoundary: chart.stitch?.boundary?.kind == .turn)
             return
         }
         let doc = chart.document
@@ -156,6 +161,7 @@ public struct WorkSequence: Sendable {
                 if let ns = chart.noStitchIndex, chart.colorIndex(of: code) == ns {
                     throw SequenceError.malformedPasses("passes[\(i)].runs[\(j)] is the no-stitch colour")
                 }
+                guard count <= chart.width else { throw SequenceError.malformedPasses("passes[\(i)].runs[\(j)] is longer than the chart is wide") }
                 return Run(code: code, count: count, x0: ro["x0"]?.intValue)
             }
             guard !runs.isEmpty else { throw SequenceError.malformedPasses("passes[\(i)].runs is empty") }
@@ -167,7 +173,73 @@ public struct WorkSequence: Sendable {
             if let gridRow, gridRow < 0 || gridRow >= chart.height {
                 throw SequenceError.malformedPasses("passes[\(i)].grid_row out of range")
             }
-            return Pass(label: o["label"]?.stringValue ?? "", side: side, direction: direction, gridRow: gridRow, runs: runs)
+            let pass = Pass(label: o["label"]?.stringValue ?? "", side: side, direction: direction, gridRow: gridRow, runs: runs)
+            if let gridRow {
+                for (j, x0) in columns(of: pass, in: chart).enumerated() {
+                    guard let x0 else { continue }
+                    guard x0 >= 0, x0 <= chart.width - runs[j].count else {
+                        throw SequenceError.malformedPasses("passes[\(i)].runs[\(j)] lies outside the grid")
+                    }
+                    let index = chart.colorIndex(of: runs[j].code)
+                    guard (x0 ..< x0 + runs[j].count).allSatisfy({ chart.cell(x: $0, y: gridRow) == index }) else {
+                        throw SequenceError.malformedPasses("passes[\(i)].runs[\(j)] does not match the cells at grid_row \(gridRow), x0 \(x0)")
+                    }
+                }
+            }
+            return pass
+        }
+    }
+
+    /// The leftmost grid column of each run of an explicit pass. A run says where it is with `x0`;
+    /// one that does not starts where the run before it ended, and the pass's first at the edge of
+    /// the row's stitches its direction begins from. Nil where the pass does not say enough. Mirrors
+    /// graphghan.chartdoc.run_columns. `&+` and `&-` because an `x0` is whatever the
+    /// file says, and a wrapped one is off the grid too.
+    static func columns(of pass: Pass, in chart: Chart) -> [Int?] {
+        guard let y = pass.gridRow else { return pass.runs.map(\.x0) }
+        let stitched = chart.runsByRow[y].filter { chart.isStitched(colorIndex: $0.colorIndex) }
+        // The column the next run starts from: its right edge (exclusive) reading right to left.
+        var at: Int?
+        switch pass.direction {
+        case .rtl?: at = stitched.last.map { $0.x0 + $0.count }
+        case .ltr?: at = stitched.first?.x0
+        case nil: at = nil
+        }
+        return pass.runs.map { run in
+            let x0 = run.x0 ?? at.map { pass.direction == .rtl ? $0 &- run.count : $0 }
+            if let x0, let direction = pass.direction { at = direction == .rtl ? x0 : x0 &+ run.count }
+            return x0
+        }
+    }
+
+    /// Every stitched cell is worked `passes_per_row` times, no more and no fewer. A pass that does
+    /// not say where it is proves nothing either way. Mirrors graphghan.chartdoc._cover.
+    private static func checkCover(_ passes: [Pass], chart: Chart) throws {
+        // Sorted by grid row and then counted a row at a time: a count for every cell of the largest
+        // grid at once would be 800 MB.
+        var spans = [[Range<Int>]](repeating: [], count: chart.height)
+        for pass in passes {
+            guard let y = pass.gridRow else { return }
+            for (run, column) in zip(pass.runs, columns(of: pass, in: chart)) {
+                guard let x0 = column else { return }
+                spans[y].append(x0 ..< x0 + run.count)
+            }
+        }
+        let wanted = chart.passesPerRow
+        for y in 0 ..< chart.height {
+            var worked = [Int](repeating: 0, count: chart.width)
+            for span in spans[y] {
+                for x in span { worked[x] += 1 }
+            }
+            var stitches = 0, missed = 0, extra = 0
+            for x in 0 ..< chart.width where chart.isStitched(colorIndex: chart.cell(x: x, y: y)) {
+                stitches += 1
+                let times = worked[x]
+                if times < wanted { missed += 1 } else if times > wanted { extra += 1 }
+            }
+            guard missed + extra > 0 else { continue }
+            let what = missed > 0 ? "misses \(missed)" : "repeats \(extra)"
+            throw SequenceError.passesDoNotCover("its working order \(what) of the \(stitches) stitches in one row")
         }
     }
 

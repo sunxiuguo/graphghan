@@ -2,18 +2,26 @@ import Foundation
 import Testing
 @testable import GraphghanCore
 
-/// fixtures/verify/ (docs/chart-format.md §Verification): charts broken one way each, refused here
-/// with the code `tests/test_verify.py` holds the Python reader to.
+/// fixtures/verify/ (docs/chart-format.md §Verification): documents changed one way each, given the
+/// codes here that `tests/test_verify.py` holds the Python reader to.
 @Suite struct VerifyFixturesTests {
     struct Expected: Decodable {
         let charts: [String: String]
+        /// Documents that open, with the codes of everything said about them.
+        let opens: [String: [String]]
+        let rows: [String: [String]]
+        let manifests: [String: [String]]
         let refused: [String: String]
+        let refusedRows: [String: String]
+        let refusedManifests: [String: String]
     }
 
     static let directory = Fixtures.root.appendingPathComponent("fixtures/verify", isDirectory: true)
 
     static func expected() throws -> Expected {
-        try JSONDecoder().decode(Expected.self, from: Data(contentsOf: directory.appendingPathComponent("expected.json")))
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(Expected.self, from: Data(contentsOf: directory.appendingPathComponent("expected.json")))
     }
 
     /// The code a chart is refused with, or nil when it opens and has a working order. An error of
@@ -23,18 +31,75 @@ import Testing
             return error.code
         } catch let error as SequenceError {
             return error.code
+        } catch let error as DecodingError {
+            return PatternBundle.code(of: error)
         }
         return nil
     }
 
+    static func data(_ file: String) throws -> Data { try Data(contentsOf: directory.appendingPathComponent(file)) }
+
+    /// The names of the files in a directory that end in `.<suffix>.json`.
+    static func names(_ suffix: String, in directory: URL = directory) throws -> Set<String> {
+        let ending = ".\(suffix).json"
+        return Set(try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.hasSuffix(ending) }.map { String($0.dropLast(ending.count)) })
+    }
+
+    @Test func everyFixtureIsExpected() throws {
+        let expected = try Self.expected()
+        #expect(try Self.names("chart") == Set(expected.charts.keys).union(expected.opens.keys))
+        #expect(try Self.names("rows") == Set(expected.rows.keys))
+        #expect(try Self.names("pattern") == Set(expected.manifests.keys))
+        #expect(try Self.names("rows", in: Fixtures.refusedDirectory) == Set(expected.refusedRows.keys))
+        #expect(try Self.names("pattern", in: Fixtures.refusedDirectory) == Set(expected.refusedManifests.keys))
+    }
+
     @Test func everyBrokenChartIsRefusedWithItsCode() throws {
         let charts = try Self.expected().charts
-        let files = try FileManager.default.contentsOfDirectory(atPath: Self.directory.path)
-            .filter { $0.hasSuffix(".chart.json") }.map { String($0.dropLast(".chart.json".count)) }
-        #expect(Set(files) == Set(charts.keys))
         for (name, code) in charts {
             let data = try Data(contentsOf: Self.directory.appendingPathComponent("\(name).chart.json"))
             #expect(try Self.code(data) == code, "\(name)")
+        }
+    }
+
+    @Test func everyChartThatOpensHasWhatIsSaidAboutIt() throws {
+        for (name, codes) in try Self.expected().opens {
+            let data = try Self.data("\(name).chart.json")
+            #expect(try Self.code(data) == nil, "\(name)")
+            #expect(try Agreement.findings(chart: Chart.load(data)).map(\.code) == codes, "\(name)")
+        }
+    }
+
+    @Test func everyWrittenRowsDocumentHasItsCodes() throws {
+        func codes(_ data: Data) -> [String] {
+            do { return Agreement.findings(rows: try RowsDocument.load(data)).map(\.code) } catch { return [(error as? RowsError)?.code ?? "\(error)"] }
+        }
+        let expected = try Self.expected()
+        for (name, wanted) in expected.rows { #expect(codes(try Self.data("\(name).rows.json")) == wanted, "\(name)") }
+        for (name, code) in expected.refusedRows {
+            let data = try Data(contentsOf: Fixtures.refusedDirectory.appendingPathComponent("\(name).rows.json"))
+            #expect(codes(data) == [code], "\(name)")
+        }
+    }
+
+    /// Each manifest stands in for the one in the committed pieced bundle.
+    @Test func everyManifestHasItsCodes() throws {
+        func codes(_ manifest: Data) throws -> [String] {
+            var entries = try PatternBundleTests.piecedEntries()
+            entries[PatternBundle.manifestName] = manifest
+            do {
+                let bundle = try PatternBundle.read(try ZipBuilder(items: entries.map { ZipBuilder.Item($0.key, $0.value) }).build())
+                return bundle.charts.flatMap { Agreement.findings(entry: $0.entry, chart: $0.chart) + Agreement.findings(chart: $0.chart) }.map(\.code)
+            } catch let error as BundleError {
+                return [error.code]
+            }
+        }
+        let expected = try Self.expected()
+        for (name, wanted) in expected.manifests { #expect(try codes(Self.data("\(name).pattern.json")) == wanted, "\(name)") }
+        for (name, code) in expected.refusedManifests {
+            let data = try Data(contentsOf: Fixtures.refusedDirectory.appendingPathComponent("\(name).pattern.json"))
+            #expect(try codes(data) == [code], "\(name)")
         }
     }
 
@@ -63,5 +128,6 @@ import Testing
     @Test func sequenceErrorsHaveCodes() {
         #expect(SequenceError.unsupportedTechnique("tunisian").code == "work.order")
         #expect(SequenceError.malformedPasses("").code == "work.passes")
+        #expect(SequenceError.passesDoNotCover("").code == "work.cover")
     }
 }

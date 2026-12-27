@@ -7,6 +7,8 @@ struct PatternDetailContent: View {
     /// The default chart once loaded; until then the manifest's plain palette shows.
     let chart: Chart?
     let preview: UIImage?
+    /// Where the pattern contradicts itself (`Agreement.sentences`); nothing shows when it doesn't.
+    var worthChecking: [String] = []
     let onStart: () -> Void
     let onBrowse: (ManifestChart) -> Void
 
@@ -25,6 +27,7 @@ struct PatternDetailContent: View {
                 if !manifest.quote.isEmpty { Text("“\(manifest.quote)”").font(Font.Heather.quote).foregroundStyle(Color.ink).padding(.top, 4) }
             }
             specs
+            if !worthChecking.isEmpty { checks }
             colors
             if let chart, !chart.document.instructions.isEmpty { instructions(chart) }
             charts
@@ -60,6 +63,29 @@ struct PatternDetailContent: View {
                 if let chart, let sentence = ImportRecord(json: chart.document.ext)?.sentence {
                     Text(sentence).font(Font.Heather.caption).foregroundStyle(Color.ink2).frame(maxWidth: .infinity, alignment: .leading)
                 }
+            }
+        }
+    }
+
+    /// The first few sentences and how many more there are: a pattern whose rows are all off by one says
+    /// so once per row.
+    static func worthCheckingLines(_ all: [String]) -> (shown: [String], more: String?) {
+        let most = 5
+        guard all.count > most else { return (all, nil) }
+        return (Array(all.prefix(most)), "And \(all.count - most) more like these.")
+    }
+
+    private var checks: some View {
+        let lines = Self.worthCheckingLines(worthChecking)
+        return Card(padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Worth checking").font(Font.Heather.heading).foregroundStyle(Color.ink)
+                Text("This pattern disagrees with itself here. You can still work it.")
+                    .font(Font.Heather.body).foregroundStyle(Color.ink2)
+                ForEach(lines.shown, id: \.self) { line in
+                    Text("• \(line)").font(Font.Heather.body).foregroundStyle(Color.ink)
+                }
+                if let more = lines.more { Text(more).font(Font.Heather.body).foregroundStyle(Color.ink2) }
             }
         }
     }

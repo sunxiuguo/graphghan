@@ -1,4 +1,5 @@
-"""The verification report for one chart document (#263, docs/chart-format.md §Verification).
+"""Verification reports: one chart, one written-rows document, or a whole pattern (#263, #265,
+docs/chart-format.md §Verification).
 
 `chartdoc.validate_document` answers "may this be written or opened?" with a list of sentences.
 The report carries the same refusals with stable codes, adds what is worth saying but is no reason
@@ -7,10 +8,14 @@ to refuse, and lists what nobody looked at, so that silence never reads as appro
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
-from .chartdoc import chart_findings
+from .agreement import chart_asks, manifest_asks, rows_asks, uncompared_rows, uncompared_written
+from .chartdoc import chart_findings, passes_are_placed
 from .findings import Finding
+from .manifestdoc import manifest_findings
+from .rowsdoc import rows_findings
 
 VERIFIER = "graphghan-verify/1"
 
@@ -23,19 +28,48 @@ CHART_CODES = (
     "form.gauge",
     "form.id",
     "form.layers",
+    "form.limits",
     "form.no-stitch",
     "form.palette",
     "form.passes",
     "form.rows",
+    "form.schema",
+    "form.size",
     "form.stats",
     "form.technique",
+    "form.unreadable",
     "form.written",
     "odd.palette",
+    "self.count",
+    "self.row-number",
+    "self.stats",
+    "self.text",
+    "work.cover",
     "work.foundation",
     "work.order",
     "work.passes",
     "work.row-empty",
     "work.row-gap",
+)
+
+# And a written-rows document's, and a manifest's together with the files it names.
+ROWS_CODES = (
+    "form.entries",
+    "form.id",
+    "form.schema",
+    "form.unreadable",
+    "self.count",
+    "self.row-number",
+    "self.text",
+)
+PATTERN_CODES = (
+    "form.file",
+    "form.id",
+    "form.manifest",
+    "form.pieces",
+    "form.schema",
+    "form.unreadable",
+    "self.stats",
 )
 
 
@@ -45,59 +79,189 @@ class NotChecked:
     message: str
 
 
+def _refuses(findings: tuple[Finding, ...]) -> bool:
+    return any(f.severity == "refuse" for f in findings)
+
+
+def _body(findings, checked, not_checked) -> dict:
+    return {
+        "findings": [
+            {
+                "code": f.code,
+                "severity": f.severity,
+                "certainty": f.certainty,
+                "where": dict(f.where),
+                "message": f.message,
+            }
+            for f in findings
+        ],
+        "checked": list(checked),
+        "not_checked": [{"code": n.code, "message": n.message} for n in not_checked],
+    }
+
+
 @dataclass(frozen=True)
 class Report:
-    chart_id: str | None
+    """What was found in one document, `chart` or `rows`."""
+
+    kind: str
+    id: str | None
     findings: tuple[Finding, ...]
     checked: tuple[str, ...]
     not_checked: tuple[NotChecked, ...]
 
     @property
     def refused(self) -> bool:
-        return any(f.severity == "refuse" for f in self.findings)
+        return _refuses(self.findings)
 
     def to_dict(self) -> dict:
+        subject = {"kind": self.kind, "id": self.id}
         return {
             "verifier": VERIFIER,
-            "subject": {"kind": "chart", "id": self.chart_id},
-            "findings": [
-                {
-                    "code": f.code,
-                    "severity": f.severity,
-                    "certainty": f.certainty,
-                    "where": dict(f.where),
-                    "message": f.message,
-                }
-                for f in self.findings
-            ],
-            "checked": list(self.checked),
-            "not_checked": [{"code": n.code, "message": n.message} for n in self.not_checked],
+            "subject": subject,
+            **_body(self.findings, self.checked, self.not_checked),
         }
 
 
-def _not_checked(doc: dict) -> list[NotChecked]:
+@dataclass(frozen=True)
+class PatternReport:
+    """What was found in a manifest, and one report for each document it names, in its order."""
+
+    id: str | None
+    findings: tuple[Finding, ...]
+    documents: tuple[tuple[str, Report], ...]
+    checked: tuple[str, ...]
+    not_checked: tuple[NotChecked, ...]
+
+    @property
+    def refused(self) -> bool:
+        return _refuses(self.findings) or any(r.refused for _, r in self.documents)
+
+    def every_finding(self) -> Iterator[Finding]:
+        yield from self.findings
+        for _, report in self.documents:
+            yield from report.findings
+
+    def to_dict(self) -> dict:
+        documents = []
+        for path, report in self.documents:
+            d = report.to_dict()
+            del d["verifier"]
+            documents.append({"path": path, **d})
+        return {
+            "verifier": VERIFIER,
+            "subject": {"kind": "pattern", "id": self.id},
+            **_body(self.findings, self.checked, self.not_checked),
+            "documents": documents,
+        }
+
+
+SOURCE_NOT_COMPARED = "This looked at the document alone, not at the pattern it came from."
+
+
+def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
     out = [
-        NotChecked("src.compare", "This looked at the chart alone, not at the pattern it came from."),
+        NotChecked("src.compare", SOURCE_NOT_COMPARED),
         NotChecked("out.gauge", "A file can't show the maker's own gauge, the drape or the yarn needed."),
         NotChecked("odd.shape", "Nothing looked for likely mistakes in the shape, the gauge or the chains."),
     ]
-    if isinstance(doc.get("passes"), list):
+    if doc.get("passes") is not None:
+        stopped = any(f.severity == "refuse" and f.code != "work.cover" for f in findings)
+        if stopped or not passes_are_placed(doc):
+            why = "another problem comes first" if stopped else "a pass doesn't say where it is"
+            out.append(NotChecked("work.cover", f"Nothing checked that every stitch is worked: {why}."))
+    refused = _refuses(findings)
+    written = doc.get("written")
+    if isinstance(written, list) and written:
+        out += _unread(len(written), len(written) if refused else uncompared_written(doc))
+    if doc.get("stats") and refused:
         out.append(
-            NotChecked("work.cover", "The working order wasn't checked for working every stitch once.")
+            NotChecked("self.stats", "The listed counts and size weren't compared: a problem comes first.")
         )
-    if doc.get("written"):
-        out.append(NotChecked("self.written", "The written rows were counted, but their words weren't read."))
-    if doc.get("stats"):
-        out.append(NotChecked("self.stats", "The listed counts and size weren't compared with the chart."))
     return out
 
 
+def _unread(rows: int, silent: int) -> list[NotChecked]:
+    """The written words nobody compared: what the stitches in them say, and `silent` rows' totals."""
+    out = [NotChecked("self.written", "The words of the written rows weren't read.")]
+    if silent:
+        out.append(NotChecked("self.count", f"{silent} of {rows} written rows had no total compared."))
+    return out
+
+
+def _string(v) -> str | None:
+    return v if isinstance(v, str) else None
+
+
 def verify_chart(doc: dict) -> Report:
+    findings = tuple(chart_findings(doc))
+    if not _refuses(findings):
+        findings += tuple(chart_asks(doc))
+    if not isinstance(doc, dict):
+        doc = {}
     chart = doc.get("chart")
-    cid = chart.get("id") if isinstance(chart, dict) else None
     return Report(
-        chart_id=cid if isinstance(cid, str) else None,
-        findings=tuple(chart_findings(doc)),
+        kind="chart",
+        id=_string(chart.get("id")) if isinstance(chart, dict) else None,
+        findings=findings,
         checked=CHART_CODES,
-        not_checked=tuple(_not_checked(doc)),
+        not_checked=tuple(_not_checked(doc, findings)),
+    )
+
+
+def verify_rows(doc: dict) -> Report:
+    findings = tuple(rows_findings(doc))
+    refused = _refuses(findings)
+    if not refused:
+        findings += tuple(rows_asks(doc))
+    if not isinstance(doc, dict):
+        doc = {}
+    entries = doc.get("rows") if isinstance(doc.get("rows"), list) else []
+    not_checked = [NotChecked("src.compare", SOURCE_NOT_COMPARED)]
+    if entries:
+        not_checked += _unread(len(entries), len(entries) if refused else uncompared_rows(doc))
+    return Report("rows", _string(doc.get("id")), findings, ROWS_CODES, tuple(not_checked))
+
+
+def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternReport:
+    """A whole pattern: its manifest, and every chart and written piece the manifest names.
+    `documents` is each file's parsed JSON, keyed by the path the manifest gives it."""
+    findings = manifest_findings(manifest)
+    reports: list[tuple[str, Report]] = []
+    if [f.code for f in findings] == ["form.unreadable"]:
+        return PatternReport(None, tuple(findings), (), PATTERN_CODES, ())
+
+    def look(path, verify, stated_id) -> Report | None:
+        if path not in documents:
+            message = f"the pattern names the file {path}, which is not there"
+            findings.append(Finding("form.file", message, where={"path": path}))
+            return None
+        report = verify(documents[path])
+        reports.append((path, report))
+        if not report.refused and report.id != stated_id:
+            message = f"the pattern lists {path} as {stated_id}, but the file is {report.id}"
+            findings.append(Finding("form.id", message, where={"path": path}))
+        return report
+
+    for entry in manifest["charts"]:
+        report = look(entry["path"], verify_chart, entry["id"])
+        # Another chart's numbers differ for a reason already given.
+        if report is not None and not report.refused and report.id == entry["id"]:
+            findings.extend(manifest_asks(entry, documents[entry["path"]]))
+    pieces = manifest.get("pieces") or []
+    for piece in pieces:
+        if piece.get("rows") is not None and piece.get("chart") is None:
+            look(piece["rows"], verify_rows, piece.get("rows_id"))
+
+    not_checked = [NotChecked("form.file", "Nothing looked for the preview pictures the pattern names.")]
+    steps = manifest.get("assembly") or []
+    if steps or len(pieces) > 1 or any((p.get("make") or 1) != 1 for p in pieces):
+        pages = [str(n) for step in steps for n in step.get("pages") or []]
+        where = (
+            f" See page{'s' if len(pages) > 1 else ''} {', '.join(pages)} of the pattern." if pages else ""
+        )
+        message = f"Nothing says how the pieces join, so no seam was checked.{where}"
+        not_checked.append(NotChecked("join.seams", message))
+    return PatternReport(
+        _string(manifest.get("id")), tuple(findings), tuple(reports), PATTERN_CODES, tuple(not_checked)
     )

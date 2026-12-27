@@ -256,7 +256,7 @@ def cmd_export(args) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         try:
             out.write_bytes(to_bundle(d))
-        except FileNotFoundError as exc:
+        except (FileNotFoundError, ValueError) as exc:
             print(exc, file=sys.stderr)
             return 1
         print(f"wrote {out}")
