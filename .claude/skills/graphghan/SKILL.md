@@ -45,8 +45,9 @@ You are good at the picture and bad at counting; the checker is the other way ro
 - **Write a piece's rows so they can be read:** `sc 6`, `(sc 2, inc) x 6 [24]`, `ch 1, turn`, and give each
   its `count`. A line in other words is fine for a maker, but nobody works out its stitches.
 - **Read out `not_checked` when it matters to the person,** such as seams nobody recorded.
-- **A clean report means the pattern can be worked, not that it is the one they asked for.** Look at the
-  preview yourself, and show it to them.
+- **A clean report means no fault was found in what was checked.** It does not say the pattern can be worked
+  where `not_checked` has something, or that it is the one they asked for. Look at the preview yourself, and
+  show it to them.
 
 ## Rules that are not optional (why: references/design-rules.md)
 - No run shorter than 2 stitches in plaid, bands, or other filled areas; braids and letters will have singles.

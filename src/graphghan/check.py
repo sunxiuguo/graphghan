@@ -62,6 +62,8 @@ def _named(doc) -> list[str]:
 
 
 def _bundle(path: Path) -> PatternReport:
+    if not path.is_file():
+        raise CannotCheck(f"{path.name} is not a file")
     try:
         with zipfile.ZipFile(path) as z:
             sizes = {i.filename: i.file_size for i in z.infolist()}
@@ -87,7 +89,8 @@ def _folder(path: Path) -> PatternReport:
         try:
             file = (root / name).resolve()
             inside = file.is_relative_to(root) and file.is_file()
-        except (OSError, ValueError):  # a name no file can have is a file that isn't there
+        except (OSError, ValueError, RuntimeError):
+            # A name no file can have, or a link to itself (RuntimeError until 3.13): a file that isn't there.
             continue
         if inside:
             documents[name] = _json(_read(file, name), name)
@@ -104,6 +107,8 @@ def _quiet():
         with contextlib.redirect_stdout(sys.stderr):
             yield
     finally:
+        for stream in {sys.stdout, sys.__stdout__} - {None}:  # what was written past `print` is still in here
+            stream.flush()
         os.dup2(kept, 1)
         os.close(kept)
 

@@ -220,6 +220,7 @@ def rows_warnings(doc: dict) -> tuple[list[Finding], int]:
         name = e.get("label") or f"Row {e['from']}"
         count = None if e.get("count") is None else int(e["count"])
         row = read_row(e["text"], colours, foundation)
+        sure = row is not None and row.makes is not None
         if row is not None and not row.uses:  # chains alone: the next row works into them
             below, trailing = None, row.starts
             continue
@@ -232,7 +233,9 @@ def rows_warnings(doc: dict) -> tuple[list[Finding], int]:
             row = None  # one text for rows that grow: the count may be the last one's
         if row is None:
             unread += 1
-            below, trailing, foundation = None if count is None else {count}, 0, False
+            # Its count may leave out chain spaces that the next row works into, unless its words were read.
+            below = {count} if sure and count is not None else None
+            trailing, foundation = 0, False
             continue
         made = None if row.makes is None else _may_be(row.makes, max(row.starts, trailing), row.slips)
         if count is not None and made is not None and count not in made:

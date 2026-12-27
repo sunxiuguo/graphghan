@@ -45,6 +45,13 @@ def test_a_colour_no_stitch_uses():
     assert odd(chart(palette=[*BASE, extra])) == ["odd.colour-unused"]
 
 
+def test_a_run_of_none_is_no_stitch():
+    extra = {"code": "Z", "name": "Rust", "hex": "#a0522d"}
+    rows = ["0Z14A", *chart()["rows"][1:]]
+    assert odd(chart(palette=[*BASE, extra], rows=rows)) == ["odd.colour-unused"]
+    assert odd(shaped("4A3N0A", "4N3B")) == ["odd.row-apart"]
+
+
 def test_the_ground_of_a_shaped_piece_is_no_colour():
     doc = chart("shaped-basic")
     ground = next(p for p in doc["palette"] if p.get("stitch") is False)
@@ -97,9 +104,12 @@ def test_the_pieces_of_a_pattern_share_a_key():
     documents = {path: json.loads((folder / path).read_text(encoding="utf-8"))}
     extra = {"code": "Z", "name": "Rust", "hex": "#a0522d"}
 
-    def with_key(doc, rows=None):
+    def with_key(doc, rows=None, as_ground=False):
         doc = copy.deepcopy(doc)
-        doc["palette"].append(extra)
+        if as_ground:
+            doc["palette"] = [p for p in doc["palette"] if p.get("stitch") is not False]
+            rows = [r.replace("N", "Z") for r in doc["rows"]]
+        doc["palette"].append(extra | ({"stitch": False} if as_ground else {}))
         doc["rows"] = rows or doc["rows"]
         doc.pop("written", None), doc.pop("stats", None)
         ns = chartdoc.no_stitch_code(doc)
@@ -107,8 +117,8 @@ def test_the_pieces_of_a_pattern_share_a_key():
         doc["chart"]["id"] = chartdoc.chart_id(codes, doc["rows"], doc["technique"], None, None, ns)
         return doc
 
-    def unused(second_rows):
-        one, two = with_key(documents[path]), with_key(documents[path], second_rows)
+    def unused(second_rows=None, **key):
+        one, two = with_key(documents[path]), with_key(documents[path], second_rows, **key)
         entry = manifest["charts"][0]
         charts = [
             entry | {"id": one["chart"]["id"]},
@@ -139,7 +149,10 @@ def test_the_pieces_of_a_pattern_share_a_key():
     assert beside_a_strip() == ["odd.colour-unused"]
     assert beside_a_strip(code="Z") == []
     assert beside_a_strip(text="With rust, ch 7, 6 sc [6]") == []
+    assert beside_a_strip(text="Trust the count, ch 7, 6 sc [6]") == ["odd.colour-unused"]
 
     rows = documents[path]["rows"]
     assert len(unused([*rows[:-1], "2N3B2N"])) == 2  # neither piece uses rust
     assert unused([*rows[:-1], "2N3Z2N"]) == []  # the second does
+    assert len(unused(as_ground=True)) == 1  # what nobody works is no use of it
+    assert len(unused([*rows[:-1], "0Z2N3B2N"])) == 2

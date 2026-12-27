@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from . import grid as gr
-from .bundle import to_bundle
+from .bundle import MANIFEST_NAME, to_bundle
 from .chartdoc import cell_aspect, finished_size
 from .check import CannotCheck, report_for
 from .export import chart_json, preview_png, write_dist
@@ -132,8 +132,24 @@ def cmd_render(args) -> int:
 
 
 def _say(text: str) -> None:
-    """Prints any text a file may hold, half a surrogate pair too, which `\\ud800` spells in JSON."""
-    print(text.encode("utf-8", "backslashreplace").decode("utf-8"))
+    """Prints any text a file may hold, with what the terminal has no letter for spelled out."""
+    letters = sys.stdout.encoding or "utf-8"
+    print(text.encode(letters, "backslashreplace").decode(letters))
+
+
+def _checked(arg: str) -> tuple[Path, bool]:
+    """What to check, and whether it is a design. Documents that are there win over a pattern of the same
+    name, whose design is code that would run."""
+    p = Path(arg)
+    if (p.exists() and not p.is_dir()) or (
+        (p / MANIFEST_NAME).exists() and not (p / "pattern.toml").exists()
+    ):
+        return p, False
+    try:
+        d = _resolve(arg)
+    except FileNotFoundError:  # not in a repository, so there are no slugs
+        d = None
+    return (p, False) if d is None else (d, True)
 
 
 def _print_report(report) -> None:
@@ -147,29 +163,29 @@ def _print_report(report) -> None:
 
 
 def cmd_check(args) -> int:
-    d = _resolve(args.pattern)
-    if d is None and not Path(args.pattern).exists():
+    target, designed = _checked(args.pattern)
+    if not target.exists():
         print(f"pattern not found: {args.pattern}", file=sys.stderr)
         return 2
     try:
-        report = report_for(d or Path(args.pattern))
+        report = report_for(target)
     except CannotCheck as e:
         print(e, file=sys.stderr)
         return 2
     if args.json:
-        _say(json.dumps({"clean": report.clean, **report.to_dict()}, indent=2, ensure_ascii=False))
+        print(json.dumps({"clean": report.clean, **report.to_dict()}, indent=2))  # in ASCII, for any terminal
         return 0 if report.clean else 1
     _print_report(report)
-    if d is None:  # a file or a folder of documents has no design and no tests of its own
+    if not designed:  # a file or a folder of documents has no design and no tests of its own
         print("nothing proved wrong" if report.clean else "not clean")
         return 0 if report.clean else 1
-    meta = load_pattern(d)
-    g, _ = load_design(d).build(meta.stitch, "final")
+    meta = load_pattern(target)
+    g, _ = load_design(target).build(meta.stitch, "final")
     ok = report.clean
     for name, passed, detail in run_all(g.a, meta):
         ok &= passed
-        print(f"{'ok  ' if passed else 'FAIL'} {name}: {detail}")
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", str(d / "tests")], cwd=find_repo_root())
+        _say(f"{'ok  ' if passed else 'FAIL'} {name}: {detail}")
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", str(target / "tests")], cwd=find_repo_root())
     ok &= r.returncode == 0
     return 0 if ok else 1
 

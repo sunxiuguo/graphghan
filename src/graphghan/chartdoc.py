@@ -406,7 +406,7 @@ def _likely(doc: dict) -> list[Finding]:
     for text in doc["rows"]:
         x, worked = 0, []
         for code, n in parse_runs(text):
-            if code != ns:
+            if n and code != ns:  # `0A` is a run of nothing
                 used.add(code)
                 worked += [x, x + n]
             x += n

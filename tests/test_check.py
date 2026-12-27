@@ -12,6 +12,7 @@ import pytest
 
 from graphghan.check import MOST_BYTES, CannotCheck, report_for
 from graphghan.cli import main
+from graphghan.rowsdoc import rows_id
 
 ROOT = Path(__file__).resolve().parents[1]
 PIECES = ROOT / "fixtures" / "chart-format" / "pieces-basic"
@@ -140,11 +141,7 @@ def test_a_design_that_runs_a_program_leaves_the_report_alone(tmp_path):
     folder = shutil.copytree(ROOT / "patterns" / "craigh-na-dun", tmp_path / "p")
     design = folder / "design.py"
     design.write_text(design.read_text() + "\nimport os\nos.system('echo from a program')\nprint('hello')\n")
-    done = subprocess.run(
-        [sys.executable, "-m", "graphghan.cli", "check", str(folder), "--json"],
-        capture_output=True,
-        text=True,
-    )
+    done = run_check(folder, "--json")
     assert json.loads(done.stdout)["clean"] and "from a program" in done.stderr and "hello" in done.stderr
 
 
@@ -152,6 +149,65 @@ def test_a_file_the_manifest_names_outside_the_folder_is_not_read(pieces, tmp_pa
     (tmp_path / "outside.json").write_text("{}", encoding="utf-8")
     spoil(pieces, "pattern.json", lambda d: d["pieces"][1].update(rows="../outside.json"))
     assert {f.code for f in report_for(pieces).findings} == {"form.manifest", "form.file"}
+
+
+def test_a_file_that_points_at_itself_is_a_file_that_is_not_there(pieces):
+    """Resolving one raises RuntimeError before Python 3.13."""
+    path = pieces / "pieces" / "strip.rows.json"
+    path.unlink()
+    path.symlink_to(path)
+    assert "form.file" in {f.code for f in report_for(pieces).findings}
+
+
+def test_what_a_design_writes_past_print_is_not_in_the_report(tmp_path):
+    folder = shutil.copytree(ROOT / "patterns" / "craigh-na-dun", tmp_path / "p")
+    design = folder / "design.py"
+    design.write_text(design.read_text() + "\nimport sys\nsys.__stdout__.write('noise\\n')\n")
+    buffered = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
+    done = run_check(folder, "--json", env=buffered)
+    assert json.loads(done.stdout)["clean"] and "noise" in done.stderr
+
+
+def test_letters_the_terminal_does_not_have(pieces):
+    name = "毛糸 \U0001f9f6"
+    path = pieces / "pieces" / "strip.rows.json"
+
+    def change(doc):
+        doc["rows"][0] |= {"label": name, "text": "6 sc", "count": 7}
+        doc["id"] = rows_id(doc["rows"])
+
+    spoil(pieces, "pieces/strip.rows.json", change)
+    latin = os.environ | {"PYTHONIOENCODING": "cp1252"}
+    done = run_check(path, "--json", env=latin)
+    assert any(name in f["message"] for f in json.loads(done.stdout)["findings"]), done.stderr
+    done = run_check(path, env=latin)
+    assert done.returncode == 0 and "\\u6bdb" in done.stdout and "nothing proved wrong" in done.stdout
+
+
+def test_a_file_is_checked_outside_the_repository(capsys, monkeypatch, pieces, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    assert check(capsys, "bag/pattern.json")[0] == check(capsys, "bag")[0] == 0
+    assert check(capsys, "no-such-thing")[0] == 2
+    (tmp_path / "bare").mkdir()
+    code, _, err = check(capsys, "bare")
+    assert code == 2 and "neither" in err
+
+
+def test_a_file_or_a_folder_that_is_there_comes_before_a_pattern_of_that_name(capsys, monkeypatch, pieces):
+    """Else checking somebody's file would run a design instead."""
+    repo = pieces.parent
+    (repo / "pyproject.toml").write_text("")
+    shutil.copytree(broken(repo, "exits"), repo / "patterns" / "bag")
+    shutil.copytree(repo / "exits", repo / "patterns" / "strip")
+    shutil.copy(pieces / "pieces" / "strip.rows.json", repo / "strip")
+    monkeypatch.chdir(repo)
+    assert check(capsys, "bag")[1]["subject"]["kind"] == "pattern"
+    assert check(capsys, "strip")[1]["subject"]["kind"] == "rows"
+
+
+def run_check(*args, env=None):
+    command = [sys.executable, "-m", "graphghan.cli", "check", *map(str, args)]
+    return subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env=env)
 
 
 def broken(tmp_path, name):
@@ -166,7 +222,7 @@ def broken(tmp_path, name):
         path.mkdir()
     elif name == "manifest-a-folder":
         (path / "pattern.json").mkdir(parents=True)
-    elif name == "a-pipe":
+    elif name in ("a-pipe", "a-pipe.graphghan"):
         os.mkfifo(path)
     elif name == "exits":
         path.mkdir()
@@ -211,6 +267,7 @@ def broken(tmp_path, name):
         "folder",
         "manifest-a-folder",
         "a-pipe",
+        "a-pipe.graphghan",
         "design",
         "exits",
     ],

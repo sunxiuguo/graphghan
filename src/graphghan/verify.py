@@ -8,13 +8,14 @@ to refuse, and lists what nobody looked at, so that silence never reads as appro
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 
 from . import joins, manifestdoc
 from .agreement import chart_asks, manifest_asks, rows_asks, uncompared_rows, uncompared_written
 from .arithmetic import rows_warnings
-from .chartdoc import chart_findings, parse_runs, passes_are_placed
+from .chartdoc import chart_findings, no_stitch_code, parse_runs, passes_are_placed
 from .findings import Finding
 from .manifestdoc import manifest_findings
 from .rowsdoc import rows_findings
@@ -321,13 +322,18 @@ def _bodies(manifest: dict, documents: Mapping[str, object], reports) -> dict[st
     return out
 
 
+def _says(words: str, name: str) -> bool:
+    """Whether a colour's name stands in the words by itself: `desired` does not say red."""
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", words) is not None
+
+
 def _shared_key(reports: list[tuple[str, Report]], documents) -> list[tuple[str, Report]]:
     """The pieces of a pattern often share one key, so a colour is unused only when no piece uses it."""
     used = set()
     for path, report in reports:
         if report.kind == "chart" and not report.refused:
             doc = documents[path]
-            mine = {code for text in doc["rows"] for code, _ in parse_runs(text)}
+            mine = {code for text in doc["rows"] for code, n in parse_runs(text) if n} - {no_stitch_code(doc)}
             used |= {(p["code"], p["hex"].lower()) for p in doc["palette"] if p["code"] in mine}
         elif report.kind == "rows" and not report.refused:
             doc = documents[path]
@@ -336,7 +342,7 @@ def _shared_key(reports: list[tuple[str, Report]], documents) -> list[tuple[str,
             used |= {
                 (p["code"], p["hex"].lower())
                 for p in doc.get("palette") or []
-                if p["code"] in mine or p["name"].lower() in words
+                if p["code"] in mine or _says(words, p["name"].lower())
             }
 
     def kept(path: str, f: Finding) -> bool:

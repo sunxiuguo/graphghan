@@ -157,8 +157,12 @@ CASES = {
     "a chain of one is no stitch": ([("6 sc", 6), ("ch 1, turn, 5 sc", None)], [("self.uses", 1)]),
     "two over": ([("6 dc", 6), ("ch 3, turn, 4 dc", None)], [("self.uses", 1)]),
     "after a row nobody can read": ([("6 sc", 6), ("shell in each st", None), ("40 sc", None)], []),
-    "which still states its count": (
-        [("6 sc", 6), ("shell in each st", 30), ("40 sc", None)],
+    "whose count may leave out its chain spaces": (
+        [("6 sc", 6), ("V-stitch across", 4), ("7 sc", None)],
+        [],
+    ),
+    "after a row that reads two ways and states its count": (
+        [("6 sc", 6), ("sc 2, inc", 8), ("9 sc", None)],
         [("self.uses", 2)],
     ),
     "after a chain space": ([("6 sc", 6), ("2 sc, ch 2, sk 2, 2 sc", None), ("5 sc", None)], []),
