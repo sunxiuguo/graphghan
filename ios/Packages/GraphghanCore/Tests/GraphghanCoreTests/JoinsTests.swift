@@ -93,8 +93,8 @@ struct JoinsTests {
     static func panel() throws -> Chart { try Chart.load(Fixtures.pieces("charts/final-sc/chart.json")) }
 
     /// The panel with its working order written out, one pass to each grid row in this order. Its id is no
-    /// longer right, which is not what is being asked, and its chain is left out, because it is only long
-    /// enough for the row the pattern starts with.
+    /// longer right, which is not what is being asked. Its chain and its written lines are left out: they
+    /// are only right for the order the pattern has.
     static func panel(passes order: [Int], perRow: Int = 1) throws -> JoinBody {
         let sequence = try WorkSequence(chart: panel())
         var json = try #require(JSONSerialization.jsonObject(with: Fixtures.pieces("charts/final-sc/chart.json")) as? [String: Any])
@@ -103,6 +103,7 @@ struct JoinsTests {
         if perRow > 1 { technique["passes_per_row"] = perRow }
         json["technique"] = technique
         json["foundation"] = nil
+        json["written"] = nil
         json["passes"] = try order.map { y in
             let pass = try #require(sequence.passes.first { $0.gridRow == y })
             return ["label": pass.label, "direction": pass.direction?.rawValue ?? "rtl", "grid_row": y,
