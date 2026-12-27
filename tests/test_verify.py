@@ -361,3 +361,38 @@ def test_the_report_is_json():
         }
     ]
     assert d["checked"] and d["not_checked"]
+
+
+def places(doc, at=()):
+    yield at
+    inside = doc.items() if isinstance(doc, dict) else enumerate(doc) if isinstance(doc, list) else ()
+    for key, value in inside:
+        yield from places(value, (*at, key))
+
+
+ODD_VALUES = [None, [], {}, "", "x", 0, -1, 1.5, True, [1], {"a": 1}, "[9]", 10**400]
+
+
+@pytest.mark.parametrize(
+    ("verify", "path"),
+    [
+        (verify_chart, CHARTS / "shaped-basic.chart.json"),
+        (verify_chart, CHARTS / "tunisian-passes.chart.json"),
+        (verify_chart, CHARTS / "layers-stitch.chart.json"),
+        (verify_rows, CHARTS / "pieces-basic" / "pieces" / "strip.rows.json"),
+        (verify_pattern, CHARTS / "pieces-basic" / "pattern.json"),
+    ],
+    ids=lambda v: v.name if isinstance(v, Path) else None,
+)
+def test_no_wrong_value_anywhere_crashes_a_report(verify, path):
+    """A model writes these files: whatever it puts in a field, the answer is a report."""
+    more = [load_pattern(path.parent)[1]] if verify is verify_pattern else []
+    original = read(path)
+    for at in list(places(original))[1:]:
+        for value in ODD_VALUES:
+            doc = copy.deepcopy(original)
+            holder = doc
+            for key in at[:-1]:
+                holder = holder[key]
+            holder[at[-1]] = value
+            json.dumps(verify(doc, *more).to_dict())

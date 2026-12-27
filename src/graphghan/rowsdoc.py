@@ -34,6 +34,8 @@ def _unreadable(doc) -> str | None:
     """Why this JSON is no written-rows document at all: a part of it has the wrong type."""
     if not isinstance(doc, dict):
         return f"the document is {type(doc).__name__}, not an object"
+    if not isinstance(doc.get("palette") or [], list):
+        return f"palette is {type(doc['palette']).__name__}, not a list"
     if not isinstance(doc.get("rows"), list):
         return f"rows is {type(doc.get('rows')).__name__}, not a list"
     for i, e in enumerate(doc["rows"]):
@@ -72,7 +74,7 @@ def rows_findings(doc: dict) -> list[Finding]:
     if not entries:
         refuse("form.entries", "rows is empty")
         return out
-    codes = {p.get("code") for p in doc.get("palette") or [] if isinstance(p, dict)}
+    codes = [p.get("code") for p in doc.get("palette") or [] if isinstance(p, dict)]
     expected = 1
     for i, e in enumerate(entries):
         start, end = e["from"], e.get("to")

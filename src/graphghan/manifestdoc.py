@@ -51,6 +51,8 @@ def _unreadable(doc) -> str | None:
         for i, item in enumerate(listed or []):
             if not isinstance(item, dict):
                 return f"{key}[{i}] is not an object"
+            if not isinstance(item.get("pages") or [], list):
+                return f"{key}[{i}].pages is not a list"
     return None
 
 

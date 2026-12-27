@@ -157,7 +157,10 @@ def _number(v) -> bool:
 
 
 def _near(v, wanted: float, within: float = 0) -> bool:
-    return _number(v) and abs(v - wanted) <= within
+    try:
+        return _number(v) and abs(v - wanted) <= within
+    except OverflowError:  # an integer too long for a float is near nothing
+        return False
 
 
 def _changes_agree(stated, grid: dict) -> bool:

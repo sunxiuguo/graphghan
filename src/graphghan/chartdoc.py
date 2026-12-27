@@ -225,7 +225,9 @@ def _pass_1_stitches(doc: dict, width: int, ns: str | None) -> int:
     rows = doc.get("rows") or []
     if not rows:
         return width
-    t = doc.get("technique") or {}
+    t = doc.get("technique")
+    if not isinstance(t, dict):
+        return width
     s = rows[len(rows) - 1] if t.get("start", "bottom") == "bottom" else rows[0]
     if not isinstance(s, str) or not ROW_RE.match(s):
         return width
@@ -363,8 +365,8 @@ def run_columns(runs: list[dict], direction: str | None, row: list[str], ns: str
     out: list[int | None] = []
     # The column the next run starts from: its right edge (exclusive) reading right to left.
     at: int | None = None
-    if stitched:
-        at = {"rtl": stitched[-1] + 1, "ltr": stitched[0]}.get(direction)
+    if stitched and direction in ("rtl", "ltr"):
+        at = stitched[-1] + 1 if direction == "rtl" else stitched[0]
     for r in runs:
         x0 = _index(r.get("x0"))
         if x0 is None and at is not None:
@@ -521,11 +523,18 @@ def chart_findings(doc: dict) -> list[Finding]:
                     f"row {y} has a no-stitch cell between stitches (one stitched span per row)",
                     grid_row=y,
                 )
-    for name, layer in (doc.get("layers") or {}).items():
-        lrows = layer.get("rows", [])
+    layers = doc.get("layers") or {}
+    if not isinstance(layers, dict):
+        refuse("form.layers", f"layers is {type(layers).__name__}, not an object")
+        layers = {}
+    for name, layer in layers.items():
+        lrows = layer.get("rows", []) if isinstance(layer, dict) else None
+        legend = (layer.get("legend") or {}) if isinstance(layer, dict) else None
+        if not isinstance(lrows, list) or not isinstance(legend, dict):
+            refuse("form.layers", f"layers.{name} is not a legend and rows", layer=name)
+            continue
         if len(lrows) != len(rows):
             refuse("form.layers", f"layers.{name} has {len(lrows)} rows, chart has {len(rows)}", layer=name)
-        legend = set((layer.get("legend") or {}).keys())
         for y, s in enumerate(lrows):
             if not isinstance(s, str) or not ROW_RE.match(s):
                 refuse("form.layers", f"layers.{name} row {y} is not a run string", layer=name)
@@ -564,7 +573,7 @@ def chart_findings(doc: dict) -> list[Finding]:
                 if not isinstance(r, dict):
                     refuse("work.passes", f"passes[{i}].runs[{j}] is not an object", index=i)
                     continue
-                if r.get("code") not in known:
+                if not isinstance(r.get("code"), str) or r["code"] not in known:
                     refuse(
                         "work.passes", f"passes[{i}].runs[{j}] uses unknown code {r.get('code')!r}", index=i
                     )
