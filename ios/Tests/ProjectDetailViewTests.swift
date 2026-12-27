@@ -63,4 +63,32 @@ import GraphghanCore
         .background(Color.ground.weave())
         #expect(try Snapshots.assert(view, named: "project-assembly-open", size: CGSize(width: 390, height: 120)))
     }
+
+    // MARK: how the pieces join (#271)
+
+    @Test func nothingToSayAboutJoinsShowsNothing() {
+        #expect(JoinNotes.isEmpty(Joins.Report()))
+    }
+
+    @Test @MainActor func assemblyJoinsSnapshot() throws {
+        let url = TestFixtures.root.appendingPathComponent("fixtures/verify/joins-too-few-rows.pattern.json")
+        let manifest = try JSONDecoder().decode(PatternManifest.self, from: Data(contentsOf: url))
+        let chart = try Chart.load(TestFixtures.pieces("charts/final-sc/chart.json"))
+        let rows = try ["strip", "fin", "strap"].map { try RowsDocument.load(TestFixtures.pieces("pieces/\($0).rows.json")) }
+        let report = Joins.check(manifest: manifest, charts: [chart.id: chart], rows: Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) }))
+        #expect(report.findings.map(\.code) == ["join.count"])
+        #expect(report.seams == "Some steps don't say what they join, so those seams weren't checked. The pattern shows it on pages 4 to 5.")
+        #expect(!JoinNotes.isEmpty(report))
+        let view = VStack(alignment: .leading, spacing: 14) {
+            ForEach(Array(manifest.assembly.enumerated()), id: \.offset) { _, step in
+                AssemblyStepRow(step: step, done: false, onToggle: { _ in })
+            }
+            JoinNotes(report: report)
+        }
+        .padding(16)
+        .background(Color.ground.weave())
+        #expect(try Snapshots.assert(view, named: "project-assembly-joins", size: CGSize(width: 390, height: 340)))
+        #expect(try Snapshots.assert(view.environment(\.colorScheme, .dark), named: "project-assembly-joins-dark", size: CGSize(width: 390, height: 340)))
+        #expect(try Snapshots.assert(view.environment(\.dynamicTypeSize, .accessibility2), named: "project-assembly-joins-large-text", size: CGSize(width: 390, height: 900)))
+    }
 }

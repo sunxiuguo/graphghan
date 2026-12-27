@@ -217,19 +217,25 @@ side, and leaves the top open:
       "match": "length" } ] }
 ```
 
-The numbers above are made up. Orca's own are on pages 13 to 16, which this spec's author has not read
-(§12).
+The numbers above are made up. Orca's pages 13 to 16 have since been read (§12), and three things in this
+list came from them: `fit: "adjusted"`, a slanted `face`, and `hardware`.
 
-- `edge`: `first` (the foundation edge), `last` (the top of the last row), `left`, `right`, or `face`
+- `edge`: `first` (the foundation edge, counted as row 1's stitches), `last` (the top of the last row), `left`, `right`, or `face`
   for a piece sewn onto the surface, as Orca's fins are. Left and right are as the right side faces
   the maker. A written piece does not say which side that is, so there they mean only its two long
   sides.
 - `from` and `to`: 1-based and inclusive. Rows on `left`, `right` and `face`; stitches on `first` and
   `last`, counted from the left. Absent means the whole edge.
+- `from_stitch` and `to_stitch`: on a `face` only, the stitch the line starts at in row `from` and ends at
+  in row `to`, counted from the left. Orca's side fins sit at a slant, so rows alone do not place them.
 - `copy`: which copy of a `make` > 1 piece. Absent means every copy is joined this way.
 - `match`: `stitch` (each stitch or row end meets exactly one) or `length` (spread evenly). Absent
   means the pattern does not say.
-- `eased`: `true` when the pattern says to stretch or gather one side to fit.
+- `fit`: `eased` when the pattern says to stretch or gather one side to fit, `adjusted` when it says to
+  add or undo rows until it does. Orca's side panel is adjusted: the pattern joins it to the next stitch of
+  each layer and tells the maker to change its row count, so no number in it can be wrong.
+- `hardware`: `true` when a ring, a buckle, a clip or a zipper holds the two sides and nobody sews one to
+  the other. It says that the pieces are attached, and nothing about it is compared.
 - `joins: []` states that the step joins no crochet, such as fitting a zipper. An absent `joins` means
   nobody recorded it.
 
@@ -241,9 +247,9 @@ in the rows id. `docs/chart-format.md`, `manifest.schema.json` and `rows.schema.
 | Code | Answer | Fires when |
 |---|---|---|
 | `join.place` | refuse | a join is malformed, or names a piece, copy, row or stitch the pattern does not have |
-| `join.count` | ask | `match` is `stitch` and the two sides have different counts |
-| `join.length` | warn, likely | `match` is `length`, neither side is `eased`, and the lengths differ by more than 15% |
-| `join.apart` | warn, likely | every step states its joins, and they leave the pieces in more than one group; the sentence names the ones left over |
+| `join.count` | ask | `match` is `stitch`, the join is not `adjusted`, and the two sides have different counts |
+| `join.length` | warn, likely | `match` is `length`, there is no `fit`, and the lengths differ by more than 15% |
+| `join.apart` | warn, likely | every step states its joins, and they leave the pieces in more than one group, unless the groups are alike (a pair of slippers); the sentence names the ones left over |
 | `join.none` | info | the pattern makes more than one piece and has no assembly |
 
 - **Length** is stitches or rows ÷ that piece's gauge. A shaped side is measured along its slope, from
@@ -257,8 +263,9 @@ in the rows id. `docs/chart-format.md`, `manifest.schema.json` and `rows.schema.
 | Code | Says | When |
 |---|---|---|
 | `join.seams` | "How the pieces go together wasn't checked. The pattern shows it on pages 13 to 16." The pages are named only when a step gives them. | a step has no `joins`, or a pattern of more than one piece has no assembly |
-| `join.length` | "The side panel has no gauge, so its length wasn't compared." | a gauge or an edge's stitch count is missing, a side is `eased` or a `face`, `match` is absent, or a piece is open-ended or worked in rounds |
-| `join.count` | "The front's edge steps in by several stitches, so its stitches weren't counted." | `match` is `stitch` on a `face`, on an open-ended piece, on a side that steps by more than one stitch in a row, or on a written piece's `first` or `last` edge whose row states no `count` |
+| `join.length` | "The lengths weren't compared, because Side panel has no gauge for its stitches." | a gauge or an edge's stitch count is missing, the join has a `fit`, a side is a `face`, `match` is absent, or a piece is open-ended or not worked in rows of stitches |
+| `join.count` | "The stitches weren't counted, because the edge of Front moves by more than one stitch in a row." | `match` is `stitch` on an `adjusted` join, on a `face`, on an open-ended piece, on a side that steps by more than one stitch in a row, or on a written piece's edge whose rows state no `count` |
+| `join.place` | "The strap has no last row, so row 90 wasn't looked for." | a join names a row or stitch of an open-ended piece, of one with no stitch count there, or of one not worked in rows of stitches |
 | `join.fit` | "Nothing here can tell how the pieces sit once they're sewn." | always |
 
 ### 8.4 What works before anyone writes joins
@@ -335,9 +342,13 @@ A format change starts with a fixture (`chart-format.md` §Conformance), and bot
 
 ## 12. Still to learn
 
-**From Orca's pages 13 to 16,** before piece 4's plan: which edges each caption joins, the rows it
-names, whether it gives stitch counts or says to stretch, where the opening is, and the gauge the side
-panel is worked at. If they need something §8.2 cannot say, §8.2 changes first.
+**From Orca's pages 13 to 16:** read on 26 December, once, from the pictures. No seam gives a length, a
+stitch count or a ratio. The side panel meets both body panels stitch by stitch and its rows
+are changed until it fits. The fins and the tail are sewn to the finished body, two of the fins at a slant.
+The strap is held by rings. The dorsal fin has 14 stitches on one edge and 14 rows on another, and is
+placed on 13 rows; the page does not say which edge is sewn. The gauge is stated once, for the whole bag.
+So for Orca, given its joins, `join.place` and `join.apart` have something to check, and `join.count` and
+`join.length` do not. §8.2 has what they needed.
 
 **From a crocheter:**
 
@@ -348,7 +359,7 @@ panel is worked at. If they need something §8.2 cannot say, §8.2 changes first
    (`join.length`)
 4. When two edges are meant to match stitch for stitch and one has a stitch or two more, do you fudge
    it or go back? (`join.count`)
-5. Do patterns tell you when to ease or stretch a seam, or do you just know? (`eased`)
+5. Do patterns tell you when to ease or stretch a seam, or do you just know? (`fit`)
 6. What is the most stitches you have added at one edge in one row, and the most colours you would
    expect in one? (§9.2)
 7. When a row ends "(24 sts)" and the turning chain counts as a stitch, is the chain one of the 24?

@@ -677,6 +677,11 @@ def _apply_rows(
     width, height = chart.get("width") or result.width, chart.get("height") or result.height
     shown = _covered(chart, result, width, height)
     size = (height, width) if shown else (result.height, result.width)
+    if shown is None:
+        result.warnings.append(
+            f"the pattern gives {width} x {height} cells and the picture has {result.width} x {result.height}; "
+            "if it shows only part of the chart, say which in chart.pages"
+        )
     used = dict.fromkeys(code for r in rows for code, _ in r["runs"])
     if not entries:
         # No key to go by: the rows' own codes are the names, and the picture gives each its colour.
@@ -789,10 +794,12 @@ def _record(result: ImportResult, rows: list[dict], readings, compared, rows_sou
     whole = " ".join(f.message for f in compared.findings if "row" not in f.where) if compared else ""
     # As on the phone, how far the check got from row 1. A row that was asked about without being compared
     # does not stop it, and nor do as many gaps as there are rows nobody could read.
-    reached, gaps, numbers = 0, unread, {r["row"] for r in rows}
+    lost = result.meta.get("unread_rows", frozenset())
+    reached, gaps, numbers = 0, unread - len(lost), {r["row"] for r in rows}
     if compared and compared.compared and not whole:
-        known, last = {*compared.compared, *asked}, max(compared.compared)
-        for n in range(1, last + 1):
+        height = max(result.height, *compared.compared)
+        known = {n for n in (*compared.compared, *asked, *lost) if n <= height}
+        for n in range(1, max(known) + 1):
             if n not in known:
                 if n in numbers or not gaps:
                     break

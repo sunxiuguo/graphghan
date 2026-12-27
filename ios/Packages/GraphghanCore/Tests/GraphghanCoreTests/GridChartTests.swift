@@ -111,6 +111,13 @@ import Testing
         #expect(r.sentence == "2 written rows couldn't be read (row 0: no colour named). The rest agree with the chart.")
     }
 
+    /// A chart imported on a Mac says how many rows were unread and gives no reason.
+    @Test func unreadRowsWithNoReasonAreStillMentioned() {
+        let r = ImportRecord(grid: true, check: .finished, rowsChecked: 77, rowsTotal: 77,
+                             rowsDisagree: [], rowsUnread: 1, gaugePrinted: false, problem: nil)
+        #expect(r.sentence == "1 written row couldn't be read. The rest agree with the chart.")
+    }
+
     /// A check that came back incomparable compared nothing, so it may not say anything agrees.
     /// It did, on a device: "2 written rows couldn't be read (...). The rest agree with the
     /// chart", where the bracket held the comparison's own failure and nothing had been

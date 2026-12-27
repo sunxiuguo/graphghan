@@ -403,7 +403,8 @@ struct PDFImporter: Sendable {
         if record.problem != nil {
             record.rowsChecked = 0
         } else {
-            record.rowsChecked = Self.reached(found.compared, asked: record.rowsDisagree, written: rows.map(\.row), unread: unread.count, total: total)
+            let settled = (record.rowsDisagree + unreadRows).filter { $0 <= chart.height }
+            record.rowsChecked = Self.reached(found.compared, asked: settled, written: rows.map(\.row), unread: unread.count - unreadRows.count, total: total)
         }
         // Why a row was lost is said after the comparison, not instead of it.
         if record.problem == nil, !unread.isEmpty { record.problem = Self.unreadSentence(unread) }
@@ -411,9 +412,10 @@ struct PDFImporter: Sendable {
     }
 
     /// How far from row 1 the comparison got without a gap, as Python's `_record` counts it. A row that
-    /// was asked about does not stop it, and nor do as many gaps as there are rows nobody could read.
+    /// was asked about, or is known to be unread, does not stop it (both are `asked`), and nor do as many
+    /// gaps as there are `unread` rows without a number.
     static func reached(_ compared: [Int], asked: [Int], written: [Int], unread: Int, total: Int) -> Int {
-        guard let last = compared.max(), last >= 1 else { return 0 }
+        guard let last = (compared + asked).max(), last >= 1, !compared.isEmpty else { return 0 }
         let known = Set(compared + asked), numbers = Set(written)
         var reached = 0
         var gaps = unread

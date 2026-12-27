@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
+from . import joins, manifestdoc
 from .agreement import chart_asks, manifest_asks, rows_asks, uncompared_rows, uncompared_written
 from .chartdoc import chart_findings, passes_are_placed
 from .findings import Finding
@@ -54,7 +55,9 @@ CHART_CODES = (
 
 # And a written-rows document's, and a manifest's together with the files it names.
 ROWS_CODES = (
+    "form.boundary",
     "form.entries",
+    "form.gauge",
     "form.id",
     "form.schema",
     "form.unreadable",
@@ -69,6 +72,7 @@ PATTERN_CODES = (
     "form.pieces",
     "form.schema",
     "form.unreadable",
+    *joins.JOIN_CODES,
     "self.stats",
 )
 
@@ -267,6 +271,23 @@ def verify_rows(doc: dict) -> Report:
     return Report("rows", _string(doc.get("id")), findings, ROWS_CODES, tuple(not_checked))
 
 
+def _bodies(manifest: dict, documents: Mapping[str, object], reports) -> dict[str, joins.Body]:
+    """Each piece as a join sees it. One whose file is missing or refused has nothing to measure."""
+    good = {path: report.id for path, report in reports if not report.refused}
+    charts = {entry["id"]: entry["path"] for entry in manifest["charts"]}
+    out = {}
+    for piece in manifestdoc.pieces(manifest):
+        path = piece.get("rows") or charts.get(piece.get("chart"))
+        stated = piece.get("rows_id") if piece.get("rows") else piece.get("chart")
+        if path not in good or good[path] != stated:  # another file's rows are not this piece's
+            out[piece["id"]] = joins.unread_body(piece)
+        elif piece.get("rows"):
+            out[piece["id"]] = joins.written_body(piece, documents[path])
+        else:
+            out[piece["id"]] = joins.chart_body(piece, documents[path])
+    return out
+
+
 def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternReport:
     """A whole pattern: its manifest, and every chart and written piece the manifest names.
     `documents` is each file's parsed JSON, keyed by the path the manifest gives it."""
@@ -274,6 +295,7 @@ def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternRe
     reports: list[tuple[str, Report]] = []
     if [f.code for f in findings] == ["form.unreadable"]:
         return PatternReport(None, tuple(findings), (), PATTERN_CODES, ())
+    holds = not findings
 
     def look(path, verify, stated_id) -> Report | None:
         if path not in documents:
@@ -298,13 +320,12 @@ def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternRe
             look(piece["rows"], verify_rows, piece.get("rows_id"))
 
     not_checked = [NotChecked("form.file", "Nothing looked for the preview pictures the pattern names.")]
-    steps = manifest.get("assembly") or []
-    if steps or len(pieces) > 1 or any((p.get("make") or 1) != 1 for p in pieces):
-        pages = [str(n) for step in steps for n in step.get("pages") or []]
-        where = (
-            f" See page{'s' if len(pages) > 1 else ''} {', '.join(pages)} of the pattern." if pages else ""
-        )
-        message = f"Nothing says how the pieces join, so no seam was checked.{where}"
+    if holds:
+        joined, unjoined = joins.check(manifest.get("assembly") or [], _bodies(manifest, documents, reports))
+        findings += joined
+        not_checked += [NotChecked(n.code, n.message) for n in unjoined]
+    elif manifest.get("assembly") or manifest.get("pieces"):
+        message = "How the pieces go together wasn't checked: another problem comes first."
         not_checked.append(NotChecked("join.seams", message))
     return PatternReport(
         _string(manifest.get("id")), tuple(findings), tuple(reports), PATTERN_CODES, tuple(not_checked)

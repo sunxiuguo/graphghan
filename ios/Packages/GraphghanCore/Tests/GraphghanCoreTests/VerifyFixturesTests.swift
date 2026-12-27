@@ -90,7 +90,11 @@ import Testing
             entries[PatternBundle.manifestName] = manifest
             do {
                 let bundle = try PatternBundle.read(try ZipBuilder(items: entries.map { ZipBuilder.Item($0.key, $0.value) }).build())
+                let joined = Joins.check(manifest: bundle.manifest,
+                                         charts: Dictionary(uniqueKeysWithValues: bundle.charts.map { ($0.chart.id, $0.chart) }),
+                                         rows: Dictionary(uniqueKeysWithValues: bundle.rows.map { ($0.document.id, $0.document) }))
                 return bundle.charts.flatMap { Agreement.findings(entry: $0.entry, chart: $0.chart) + Agreement.findings(chart: $0.chart) }.map(\.code)
+                    + joined.findings.map(\.code)
             } catch let error as BundleError {
                 return [error.code]
             }

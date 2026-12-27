@@ -20,6 +20,8 @@ struct ProjectDetailView: View {
     /// without loading the PDF's bytes (fix round 1) -- those are only worth the read once a step
     /// button is actually tapped.
     @State private var hasSourcePDF = false
+    /// What can be said about how the pieces join (#271).
+    @State private var joins = Joins.Report()
     /// An assembly step's "Open page N" button, once its PDF has finished loading: non-nil
     /// presents the viewer sheet. Nothing is shown while the load is in flight.
     @State private var pdfViewer: PDFViewerRequest?
@@ -62,7 +64,8 @@ struct ProjectDetailView: View {
                                              actionError = "The PDF couldn't be opened."
                                          }
                                      }
-                                 })
+                                 },
+                                 joins: joins)
                 notesSection
                 manageSection(showFinishToggle: false)
             } else if let sequence, let summary {
@@ -227,6 +230,7 @@ struct ProjectDetailView: View {
             loadError = nil
             statuses = await model.projects.statuses(for: project, manifest: manifest)
             hasSourcePDF = await model.hasSourcePDF(for: project.patternID)
+            joins = await model.joins(manifest)
         } else {
             do { sequence = try await model.projects.sequence(for: project) }
             catch { loadError = "This project's chart could not be read. Download it again to continue." }

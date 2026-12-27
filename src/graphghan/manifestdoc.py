@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from .findings import Finding
+from .joins import step_findings
 from .shape import Maybe, misfit
 
 SLUG_RE = re.compile(r"^[a-z0-9-]+$")
@@ -43,6 +44,11 @@ def pieces(doc: dict) -> list[dict]:
     return out
 
 
+STRETCH_SHAPE = {
+    "piece": "text",
+    "edge": "text",
+    **dict.fromkeys(("from", "to", "from_stitch", "to_stitch", "copy"), Maybe("whole")),
+}
 MANIFEST_SHAPE = {
     "schema": "whole",
     "id": "text",
@@ -70,7 +76,25 @@ MANIFEST_SHAPE = {
             }
         ]
     ),
-    "assembly": Maybe([{"title": "text", "text": Maybe("text"), "pages": Maybe(["whole"])}]),
+    "assembly": Maybe(
+        [
+            {
+                "title": "text",
+                "text": Maybe("text"),
+                "pages": Maybe(["whole"]),
+                "joins": Maybe(
+                    [
+                        {
+                            "a": [STRETCH_SHAPE],
+                            "b": [STRETCH_SHAPE],
+                            **dict.fromkeys(("match", "fit"), Maybe("text")),
+                            "hardware": Maybe("true or false"),
+                        }
+                    ]
+                ),
+            }
+        ]
+    ),
 }
 MOST_COPIES = 1_000_000
 
@@ -91,6 +115,13 @@ def validate_manifest(doc: dict) -> list[str]:
 
 def manifest_findings(doc: dict) -> list[Finding]:
     """The rules a manifest keeps on its own, before any file it names is read."""
+    out = _own_findings(doc)
+    if not out:  # a join can only be looked for among pieces that hold together
+        out += step_findings(doc.get("assembly") or [], pieces(doc))
+    return out
+
+
+def _own_findings(doc: dict) -> list[Finding]:
     out: list[Finding] = []
 
     def refuse(code: str, message: str, **where) -> None:

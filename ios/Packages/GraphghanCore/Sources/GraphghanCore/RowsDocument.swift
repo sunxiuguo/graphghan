@@ -14,6 +14,8 @@ public enum RowsError: Error, Equatable {
     case badCount(entry: Int)
     case unknownCode(entry: Int, code: String)
     case idMismatch(expected: String, found: String)
+    /// `gauge` breaks one of the chart document's rules for it.
+    case badGauge(String)
     case malformed(String)
 
     /// The code both readers give this problem (docs/chart-format.md §Verification).
@@ -22,6 +24,7 @@ public enum RowsError: Error, Equatable {
         case .unsupportedSchema: "form.schema"
         case .empty, .gap, .openNotLast, .noEnd, .badRange, .badCount, .unknownCode: "form.entries"
         case .idMismatch: "form.id"
+        case .badGauge: "form.gauge"
         case .malformed: "form.unreadable"
         }
     }
@@ -51,6 +54,8 @@ public struct RowsDocument: Sendable, Equatable {
     public let entries: [Entry]
     public let pages: [Int]
     public let notes: [Note]
+    /// What the piece is worked at, when it says; not in the id.
+    public var gauge: ChartDocument.Gauge? = nil
 
     private struct Raw: Decodable {
         struct Piece: Decodable { let title: String }
@@ -62,6 +67,7 @@ public struct RowsDocument: Sendable, Equatable {
         let rows: [Entry]
         let source: Source?
         let notes: [Note]?
+        let gauge: ChartDocument.Gauge?
     }
 
     /// No piece has a million rows, or a row a million stitches: past that they may not be added up.
@@ -70,7 +76,9 @@ public struct RowsDocument: Sendable, Equatable {
     /// Decodes and validates: refuses what cannot be worked as written (gaps, a misplaced open end).
     public static func load(_ data: Data) throws -> RowsDocument {
         let raw: Raw
-        do { raw = try JSONDecoder().decode(Raw.self, from: data) } catch { throw RowsError.malformed("\(error)") }
+        do { raw = try JSONDecoder().decode(Raw.self, from: data) } catch let error as ChartError {
+            throw RowsError.badGauge(String(describing: error))  // the only part a chart also has
+        } catch { throw RowsError.malformed("\(error)") }
         guard raw.schema == GraphghanCore.rowsSchema else { throw RowsError.unsupportedSchema(raw.schema) }
         guard !raw.rows.isEmpty else { throw RowsError.empty }
         let codes = Set((raw.palette ?? []).map(\.code))
@@ -96,7 +104,7 @@ public struct RowsDocument: Sendable, Equatable {
         let computed = computeID(raw.rows)
         guard computed == raw.id else { throw RowsError.idMismatch(expected: computed, found: raw.id) }
         return RowsDocument(id: raw.id, title: raw.piece.title, palette: raw.palette ?? [], entries: raw.rows,
-                            pages: raw.source?.pages ?? [], notes: raw.notes ?? [])
+                            pages: raw.source?.pages ?? [], notes: raw.notes ?? [], gauge: raw.gauge)
     }
 
     /// `"sha256:" + hex(sha256(canonical))` over `{"rows": [from, to, text, count, code, repeat]}`:

@@ -248,8 +248,21 @@ final class AppModel {
     /// written rows already on the phone and downloads nothing: a pattern from a file has all of them.
     /// `shown` is the chart its screen has loaded, which the library may not hold yet.
     func worthChecking(_ manifest: PatternManifest, shown: Chart? = nil) async -> [String] {
+        let (stored, rows) = await documents(of: manifest)
+        var charts = shown.map { [$0.document.chart.id: $0] } ?? [:]
+        charts.merge(stored) { _, stored in stored }
+        return await Task.detached { [charts] in Agreement.sentences(manifest: manifest, charts: charts, rows: rows) }.value
+    }
+
+    /// How a pattern's pieces go together (#271), for the assembly part of a project's screen.
+    func joins(_ manifest: PatternManifest) async -> Joins.Report {
+        let (charts, rows) = await documents(of: manifest)
+        return await Task.detached { Joins.check(manifest: manifest, charts: charts, rows: rows) }.value
+    }
+
+    /// The pattern's charts and written rows that are on the phone, by id.
+    private func documents(of manifest: PatternManifest) async -> (charts: [String: Chart], rows: [String: RowsDocument]) {
         var found: [String: Chart] = [:]
-        if let shown { found[shown.document.chart.id] = shown }
         for id in manifest.charts.map(\.id) where await charts.hasChart(id: id) {
             found[id] = try? await charts.chart(id: id)
         }
@@ -257,8 +270,7 @@ final class AppModel {
         for id in (manifest.pieces ?? []).compactMap(\.rowsID) where await rows.has(id: id) {
             written[id] = try? await rows.document(id: id)
         }
-        let (charts, rows) = (found, written)
-        return await Task.detached { Agreement.sentences(manifest: manifest, charts: charts, rows: rows) }.value
+        return (found, written)
     }
 
     func startProject(manifest: PatternManifest, chart: ManifestChart, title: String) async throws {

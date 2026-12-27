@@ -49,7 +49,7 @@ def refusals(doc):
 def test_fixtures_are_fresh(tmp_path):
     runpy.run_path(str(FIX / "generate.py"), run_name="verify_generate")["main"](tmp_path)
     generated = {p.name: p.read_bytes() for p in tmp_path.glob("*.json")}
-    by_hand = {"evidence.json"}
+    by_hand = {"evidence.json", "joins.json"}
     assert generated == {p.name: p.read_bytes() for p in FIX.glob("*.json") if p.name not in by_hand}
 
 
@@ -142,11 +142,12 @@ def test_only_a_proved_finding_may_refuse():
 
 
 def test_every_code_a_check_uses_is_listed():
-    modules = ("chartdoc.py", "agreement.py", "rowsdoc.py", "manifestdoc.py")
+    modules = ("chartdoc.py", "agreement.py", "rowsdoc.py", "manifestdoc.py", "joins.py")
     source = "\n".join((ROOT / "src" / "graphghan" / m).read_text(encoding="utf-8") for m in modules)
-    prefixes = ("form.", "work.", "odd.", "self.")
+    prefixes = ("form.", "work.", "odd.", "self.", "join.")
     used = {w for w in source.replace('"', "\n").split("\n") if w.startswith(prefixes) and " " not in w}
-    # `join.seams` and `form.file` belong to the pattern as a whole, so `verify.py` gives them.
+    used -= {"join.seams", "join.fit"}  # only ever said to be unchecked
+    # `form.file` belongs to the pattern as a whole, so `verify.py` gives it.
     assert used | {"form.file"} == set(CHART_CODES) | set(ROWS_CODES) | set(PATTERN_CODES)
     doc = (ROOT / "docs" / "chart-format.md").read_text(encoding="utf-8")
     assert [c for c in used | {"form.file"} if f"`{c}`" not in doc] == []
@@ -276,7 +277,8 @@ def test_manifests(name):
     _, documents = load_pattern(CHARTS / "pieces-basic")
     report = verify_pattern(read(FIX / f"{name}.pattern.json"), documents)
     assert codes_of(report) == EXPECTED["manifests"][name]
-    assert report.refused == any(c.startswith("form.") for c in EXPECTED["manifests"][name])
+    refused = {c for c in EXPECTED["manifests"][name] if c.startswith("form.") or c == "join.place"}
+    assert report.refused == bool(refused)
 
 
 @pytest.mark.parametrize(("suffix", "key"), [("rows", "refused_rows"), ("pattern", "refused_manifests")])
