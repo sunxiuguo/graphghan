@@ -85,10 +85,11 @@ struct JoinBody: Sendable, Equatable {
     /// don't work the rows one after another.
     private static func upwards(_ chart: Chart) -> Bool? {
         guard let passes = try? WorkSequence(chart: chart).passes else { return nil }
-        var worked: [Int] = [], seen = Set<Int>()
+        // Tunisian works each row there and back; coming back to a row later is another order.
+        var worked: [Int] = []
         for pass in passes {
             guard let y = pass.gridRow else { return nil }
-            if seen.insert(y).inserted { worked.append(y) }
+            if worked.last != y { worked.append(y) }
         }
         let down = Array(0 ..< chart.height)
         if worked == Array(down.reversed()) { return true }  // a chart of one row is both
@@ -219,6 +220,12 @@ public enum Joins {
     /// A whole pattern, from the charts and written rows at hand, by id. A piece whose file isn't here has
     /// nothing to measure.
     public static func check(manifest: PatternManifest, charts: [String: Chart], rows: [String: RowsDocument]) -> Report {
+        check(manifest: manifest, charts: charts) { $0.rowsID.flatMap { rows[$0] } }
+    }
+
+    /// The same with each piece's own written rows: two files can share an id and differ in what is not in
+    /// it, their labels and gauge.
+    static func check(manifest: PatternManifest, charts: [String: Chart], rows: (ManifestPiece) -> RowsDocument?) -> Report {
         // A manifest from the site was never checked, and one that doesn't hold together has no joins to look at.
         guard (try? PatternBundle.validate(manifest)) != nil else { return Report() }
         guard let pieces = manifest.pieces else {
@@ -229,7 +236,7 @@ public enum Joins {
         }
         return check(steps: manifest.assembly, pieces: pieces.map { piece in
             if let chart = piece.chart.flatMap({ charts[$0] }) { return (piece.id, JoinBody(title: piece.title, make: piece.make, chart: chart)) }
-            if let document = piece.rowsID.flatMap({ rows[$0] }) { return (piece.id, JoinBody(piece: piece, rows: document)) }
+            if let document = rows(piece) { return (piece.id, JoinBody(piece: piece, rows: document)) }
             return (piece.id, JoinBody(title: piece.title, make: piece.make, shape: .unknown(why: JoinBody.notRead)))
         })
     }
@@ -286,13 +293,13 @@ public enum Joins {
     private static func place(_ s: JoinStretch, _ body: JoinBody) -> (wrong: String?, unsaid: String?) {
         let title = body.title, rows = body.rows
         let end = [s.from, s.to].compactMap { $0 }.max()
-        var named: [(stitch: Int, row: Int?)] = []
+        var named: [(stitch: Int, row: Int?)] = [], unsaid: String?
         if stitchEdges.contains(s.edge) {
             if let end { named = [(end, s.edge == "first" ? 1 : rows)] }
         } else {
             if let end, end > body.statedRows ?? 0 {
-                guard let rows else { return (nil, "\(title) \(body.why ?? "has no last row"), so row \(end) wasn't looked for") }
-                return ("it names row \(end), but \(title) has \(plural(rows, "row", "rows"))", nil)
+                if let rows { return ("it names row \(end), but \(title) has \(plural(rows, "row", "rows"))", nil) }
+                unsaid = "\(title) \(body.why ?? "has no last row"), so row \(end) wasn't looked for"
             }
             if let stitch = s.fromStitch { named.append((stitch, s.from ?? 1)) }
             if let stitch = s.toStitch { named.append((stitch, s.to ?? rows)) }
@@ -300,13 +307,14 @@ public enum Joins {
         for (stitch, row) in named {
             guard let row, let has = body.stitches(row: row) else {
                 let why = body.why ?? row.map { "states no stitch count for row \($0)" } ?? "has no last row"
-                return (nil, "\(title) \(why), so stitch \(stitch) wasn't looked for")
+                unsaid = unsaid ?? "\(title) \(why), so stitch \(stitch) wasn't looked for"
+                continue
             }
             if stitch > has {
                 return ("it names stitch \(stitch) of row \(row), but \(title) has \(plural(has, "stitch", "stitches")) there", nil)
             }
         }
-        return (nil, nil)
+        return (nil, unsaid)
     }
 
     /// The first and last row or stitch of a stretch, once the piece is known to have both.

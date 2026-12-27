@@ -353,7 +353,10 @@ struct PDFImporter: Sendable {
             return r.runs.isEmpty ? "row \(r.row): no runs read" : nil
         }
         // A row the model failed on comes back as row 0; its own text still says which it is.
-        let unreadRows = Set(all.filter { $0.error != nil || $0.runs.isEmpty }.flatMap { $0.row > 0 ? [$0.row] : RowText.rowNumbers(of: $0.text) })
+        let numbers = all.filter { $0.error != nil || $0.runs.isEmpty }.map { $0.row > 0 ? [$0.row] : RowText.rowNumbers(of: $0.text) }
+        let unreadRows = Set(numbers.joined())
+        // "Rows 4-6" failing is one entry and three rows, so entries and rows are not counted against each other.
+        let unnumbered = numbers.filter(\.isEmpty).count
         // Only the rows that read go into the comparison, so two rows the model fumbled do not cancel
         // the check on the other seventy-five (#176).
         let readable = all.filter { $0.error == nil && !$0.runs.isEmpty }
@@ -386,7 +389,7 @@ struct PDFImporter: Sendable {
                                      colours: draft.palette.map(\.name), row1: row1,
                                      ground: RowsChart.background(of: chart.cells, width: chart.width, height: chart.height),
                                      // A stopped check says nothing about the rows it never reached.
-                                     unread: stopped ? chart.height + unreadRows.count : unread.count,
+                                     unread: unreadRows.count + (stopped ? chart.height : unnumbered),
                                      unreadRows: unreadRows)
         let questions = ChartQuestions(found, grid: chart.cells, width: chart.width, height: chart.height, palette: draft.palette,
                                        written: rows, codes: codes, row1: row1)
@@ -404,7 +407,7 @@ struct PDFImporter: Sendable {
             record.rowsChecked = 0
         } else {
             let settled = (record.rowsDisagree + unreadRows).filter { $0 <= chart.height }
-            record.rowsChecked = Self.reached(found.compared, asked: settled, written: rows.map(\.row), unread: unread.count - unreadRows.count, total: total)
+            record.rowsChecked = Self.reached(found.compared, asked: settled, written: rows.map(\.row), unread: unnumbered, total: total)
         }
         // Why a row was lost is said after the comparison, not instead of it.
         if record.problem == nil, !unread.isEmpty { record.problem = Self.unreadSentence(unread) }

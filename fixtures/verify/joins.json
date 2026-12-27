@@ -464,6 +464,32 @@
       "not_checked": ["join.apart", "join.fit"]
     },
     {
+      "name": "a slant whose end is wrong and whose start nobody counted",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "entries": [[1, 1, null], [2, 5, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "face", "from": 1, "to": 2, "from_stitch": 1, "to_stitch": 7}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"],
+      "says": "stitch 7 of row 2, but Panel has 6 stitches"
+    },
+    {
+      "name": "a slant whose start is wrong and whose end is past what is written",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "entries": [[1, 1, 5], [2, null, null]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "face", "from": 1, "to": 3, "from_stitch": 6}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"],
+      "says": "stitch 6 of row 1, but Panel has 5 stitches"
+    },
+    {
       "name": "a slant that fits its rows",
       "pieces": [
         {"id": "panel", "title": "Panel", "spans": [[1, 4, 8], [1, 3, 9], [1, 2, 10], [1, 1, 11], [1, 0, 12]], "gauge": [20, 20, 10, "cm"]},

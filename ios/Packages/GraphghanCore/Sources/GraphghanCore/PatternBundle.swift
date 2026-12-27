@@ -87,9 +87,11 @@ public struct PatternBundle: Sendable {
         }
 
         // Which rows a piece has is only known now that it is open.
+        // The default chart comes first, because one id can be two charts that differ in gauge.
+        let byDefault = charts.filter(\.entry.isDefault) + charts
         let joined = Joins.check(manifest: manifest,
-                                 charts: Dictionary(charts.map { ($0.chart.id, $0.chart) }, uniquingKeysWith: { first, _ in first }),
-                                 rows: Dictionary(rows.map { ($0.document.id, $0.document) }, uniquingKeysWith: { first, _ in first }))
+                                 charts: Dictionary(byDefault.map { ($0.chart.id, $0.chart) }, uniquingKeysWith: { first, _ in first }),
+                                 rows: { piece in rows.first { $0.piece.id == piece.id }?.document })
         if let misplaced = joined.findings.first(where: { $0.code == "join.place" }) { throw BundleError.badJoin(misplaced.message) }
 
         var previews: [String: Data] = [:]

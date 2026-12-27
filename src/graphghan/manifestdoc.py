@@ -12,7 +12,7 @@ from .shape import Maybe, misfit
 SLUG_RE = re.compile(r"^[a-z0-9-]+$")
 
 
-def _default_chart(doc: dict) -> dict | None:
+def default_chart(doc: dict) -> dict | None:
     charts = doc.get("charts") or []
     return next((c for c in charts if c.get("default")), charts[0] if charts else None)
 
@@ -20,7 +20,7 @@ def _default_chart(doc: dict) -> dict | None:
 def pieces(doc: dict) -> list[dict]:
     """The pieces in the pattern's order, `make` defaulted; one implicit piece for schema 1."""
     if doc.get("pieces") is None:
-        chart = _default_chart(doc)
+        chart = default_chart(doc)
         return [
             {
                 "id": "chart",

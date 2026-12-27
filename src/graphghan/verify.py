@@ -306,6 +306,8 @@ def _bodies(manifest: dict, documents: Mapping[str, object], reports) -> dict[st
     """Each piece as a join sees it. One whose file is missing or refused has nothing to measure."""
     good = {path: report.id for path, report in reports if not report.refused}
     charts = {entry["id"]: entry["path"] for entry in manifest["charts"]}
+    if default := manifestdoc.default_chart(manifest):  # one id can be two charts that differ in gauge
+        charts[default["id"]] = default["path"]
     out = {}
     for piece in manifestdoc.pieces(manifest):
         path = piece.get("rows") or charts.get(piece.get("chart"))
