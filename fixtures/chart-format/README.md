@@ -24,6 +24,10 @@ gauge convention) — both count tiles, so the finished size derives. Removing i
 declaration reverts the cell kind to the `stitch` default, disagrees with the `tiles` gauge unit,
 and withholds the size.
 
+`tunisian-passes` pins explicit `passes` with `technique.passes_per_row: 2`
+(docs/research/genres/tunisian.md, #265): a forward pass and a return pass over each row's stitches.
+The last pass leaves `x0` out of its runs, so a reader has to place them from its `direction`.
+
 `progress-stitch` pins the optional `stitch` on the progress cursor and events (#59): an offset
 inside a run, the boundary position after a row, a Back onto the boundary, and a jump into a run.
 A reader that ignores `stitch` still validates the document; one that reads it reproduces the

@@ -244,6 +244,21 @@ final class AppModel {
         return try Chart.load(await patterns.chartData(for: manifest.id, path: chart.path))
     }
 
+    /// Where a pattern contradicts itself (#265), as sentences for its screen. It reads the charts and
+    /// written rows already on the phone and downloads nothing: a pattern from a file has all of them.
+    func worthChecking(_ manifest: PatternManifest) async -> [String] {
+        var found: [String: Chart] = [:]
+        for id in manifest.charts.map(\.id) where await charts.hasChart(id: id) {
+            found[id] = try? await charts.chart(id: id)
+        }
+        var written: [String: RowsDocument] = [:]
+        for id in (manifest.pieces ?? []).compactMap(\.rowsID) where await rows.has(id: id) {
+            written[id] = try? await rows.document(id: id)
+        }
+        let (charts, rows) = (found, written)
+        return await Task.detached { Agreement.sentences(manifest: manifest, charts: charts, rows: rows) }.value
+    }
+
     func startProject(manifest: PatternManifest, chart: ManifestChart, title: String) async throws {
         _ = try await projects.startProject(manifest: manifest, chart: chart, title: title)
         tab = .projects

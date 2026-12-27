@@ -25,15 +25,15 @@ _ROW = r"(?:rows?|rounds?|rnds?|r)"
 # "Row 3 (RS):", "R 57 [←]:", "R 2 - R 26:". The colon is what makes it a label and not a word of the
 # instruction, and a list ("Rows 5, 7 and 9:") is left alone.
 LABEL_RE = re.compile(
-    rf"\s*{_ROW}\.?\s*(\d+)(?:\s*(?:-|–|—|to)\s*(?:{_ROW}\.?\s*)?(\d+))?\s*(?:[(\[][^)\]]*[)\]]\s*)*:",
+    rf"\s*{_ROW}\.?\s*([0-9]{{1,9}})(?:\s*(?:-|–|—|to)\s*(?:{_ROW}\.?\s*)?([0-9]{{1,9}}))?\s*(?:[(\[][^)\]]*[)\]]\s*)*:",
     re.IGNORECASE,
 )
-PASS_LABEL_RE = re.compile(rf"\s*{_ROW}\.?\s*(\d+)", re.IGNORECASE)
+PASS_LABEL_RE = re.compile(rf"\s*{_ROW}\.?\s*([0-9]{{1,9}})", re.IGNORECASE)
 STITCH_WORDS = ("st", "sts", "stitch", "stitches")
 CELL_WORDS = ("box", "boxes", "square", "squares", "block", "blocks", "tile", "tiles")
 # A total closes the text: "(189 sts)", "[25]", "(14 boxes)."
 TOTAL_RE = re.compile(
-    rf"[(\[]\s*(\d+)\s*({'|'.join(sorted(STITCH_WORDS + CELL_WORDS, key=len, reverse=True))})?\s*[)\]]\s*\.?\s*$",
+    rf"[(\[]\s*([0-9]{{1,9}})\s*({'|'.join(sorted(STITCH_WORDS + CELL_WORDS, key=len, reverse=True))})?\s*[)\]]\s*\.?\s*$",
     re.IGNORECASE,
 )
 # Readers round a half differently (1.25 is 1.2 here and 1.3 on the phone).

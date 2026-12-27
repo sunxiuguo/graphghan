@@ -24,6 +24,7 @@
     "passes-part-of-a-row": "work.cover",
     "passes-a-row-twice": "work.cover",
     "passes-a-pass-with-no-runs": "work.passes",
+    "passes-run-too-long": "work.passes",
     "passes-wrong-colour-unplaced": "work.passes",
     "passes-second-half-unplaced": "work.passes",
     "passes-per-row-zero": "form.technique",

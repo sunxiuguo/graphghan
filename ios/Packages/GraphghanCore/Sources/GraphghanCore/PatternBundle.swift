@@ -59,8 +59,12 @@ public struct PatternBundle: Sendable {
             let chart: Chart
             // The same decode and validation a downloaded chart gets -- an imported chart is not
             // trusted more for having arrived as a file.
-            do { chart = try Chart.load(chartData) } catch {
-                throw BundleError.invalidChart(path: entry.path, reason: describe(error))
+            do {
+                chart = try Chart.load(chartData)
+                // A working order the chart writes out is checked now, not at the first stitch.
+                if chart.document.passes != nil { _ = try WorkSequence(chart: chart) }
+            } catch {
+                throw BundleError.invalidChart(path: entry.path, reason: describe(error), code: code(of: error))
             }
             guard chart.id == entry.id else {
                 throw BundleError.chartIDMismatch(path: entry.path, expected: entry.id, found: chart.id)
@@ -74,7 +78,7 @@ public struct PatternBundle: Sendable {
             let rowsData = try read(path, from: archive)
             let document: RowsDocument
             do { document = try RowsDocument.load(rowsData) } catch {
-                throw BundleError.invalidRows(path: path, reason: describe(error))
+                throw BundleError.invalidRows(path: path, reason: describe(error), code: code(of: error))
             }
             guard document.id == piece.rowsID else {
                 throw BundleError.rowsIDMismatch(path: path, expected: piece.rowsID ?? "", found: document.id)
@@ -182,8 +186,20 @@ public struct PatternBundle: Sendable {
         }
     }
 
+    /// The code of a problem inside one of the bundle's documents. Anything but the readers' own
+    /// errors is a file that did not decode.
+    private static func code(of error: any Error) -> String {
+        switch error {
+        case let error as ChartError: error.code
+        case let error as SequenceError: error.code
+        case let error as RowsError: error.code
+        default: "form.unreadable"
+        }
+    }
+
     private static func describe(_ error: any Error) -> String {
-        (error as? ChartError).map(String.init(describing:)) ?? String(describing: error)
+        if case SequenceError.passesDoNotCover(let why) = error { return why }
+        return (error as? ChartError).map(String.init(describing:)) ?? String(describing: error)
     }
 }
 
@@ -223,7 +239,7 @@ public enum BundleError: Error, Equatable {
     case missingFile(String)
     /// A referenced path that cannot be written as a file under the pattern's directory.
     case unusablePath(String)
-    case invalidChart(path: String, reason: String)
+    case invalidChart(path: String, reason: String, code: String)
     case chartIDMismatch(path: String, expected: String, found: String)
     /// A manifest whose `pieces` is present but whose `schema` is not 2.
     case piecedNeedsSchema2
@@ -243,8 +259,24 @@ public enum BundleError: Error, Equatable {
     case chartNamedByNoPiece(path: String)
     /// A pieced manifest's default chart is not the first chart piece's (spec §5.3).
     case defaultNotFirstChartPiece
-    case invalidRows(path: String, reason: String)
+    case invalidRows(path: String, reason: String, code: String)
     case rowsIDMismatch(path: String, expected: String, found: String)
+
+    /// The code both readers give this problem (docs/chart-format.md §Verification); a broken
+    /// document inside the bundle keeps its own.
+    public var code: String {
+        switch self {
+        case .badArchive: "form.archive"
+        case .badManifest: "form.unreadable"
+        case .noManifest, .missingFile: "form.file"
+        case .unsupportedManifestSchema, .piecedNeedsSchema2: "form.schema"
+        case .badPatternID, .noCharts, .duplicateChartPath, .unusablePath: "form.manifest"
+        case .noPieces, .pieceNamesMissingChart, .pieceKind, .duplicatePiece, .pieceSharesChart, .pieceMakeCount,
+             .chartNamedByNoPiece, .defaultNotFirstChartPiece: "form.pieces"
+        case .chartIDMismatch, .rowsIDMismatch: "form.id"
+        case .invalidChart(_, _, let code), .invalidRows(_, _, let code): code
+        }
+    }
 
     public var message: String {
         switch self {
@@ -279,7 +311,7 @@ public enum BundleError: Error, Equatable {
             return "This pattern is missing the file it lists as \(path)."
         case .unusablePath(let path):
             return "This pattern lists a file at a path that can't be saved (\(path))."
-        case .invalidChart(let path, let reason):
+        case .invalidChart(let path, let reason, _):
             return "This pattern's chart \(path) isn't usable: \(reason)."
         case .chartIDMismatch(let path, _, _):
             return "This pattern's chart \(path) doesn't match what the pattern says it is."
@@ -301,7 +333,7 @@ public enum BundleError: Error, Equatable {
             return "This pattern lists the chart \(path), but no piece uses it."
         case .defaultNotFirstChartPiece:
             return "This pattern opens on a chart that isn't its first piece's."
-        case .invalidRows(let path, let reason):
+        case .invalidRows(let path, let reason, _):
             return "The written rows in \(path) can't be used: \(reason)."
         case .rowsIDMismatch(let path, _, _):
             return "The written rows in \(path) don't match what the pattern lists."

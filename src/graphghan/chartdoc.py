@@ -593,6 +593,9 @@ def chart_findings(doc: dict) -> list[Finding]:
                         index=i,
                     )
                     continue
+                if isinstance(width, int) and count > width:  # on no row, wherever the pass is
+                    refuse("work.passes", f"passes[{i}].runs[{j}] is longer than the chart is wide", index=i)
+                    continue
                 workable.append((j, r))
             if gy is None or (outside and not stated):
                 continue

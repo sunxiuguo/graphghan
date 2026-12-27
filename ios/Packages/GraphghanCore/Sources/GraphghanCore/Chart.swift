@@ -114,6 +114,10 @@ public struct Chart: Sendable {
 
     public var foundation: ChartDocument.Foundation? { document.foundation }
 
+    /// How many explicit passes work each grid row: 1 unless the chart states another number, as
+    /// Tunisian does with 2.
+    public var passesPerRow: Int { document.technique["passes_per_row"]?.intValue ?? 1 }
+
     /// What one grid cell is. `.stitch` unless the chart says otherwise.
     public var cellKind: CellKind { document.chart.cell?.kind ?? .stitch }
 
@@ -208,14 +212,15 @@ public struct Chart: Sendable {
             }
             runsByRow.append(runs)
         }
-        try Chart.checkTechnique(document.technique)
+        try Chart.checkTechnique(document.technique, hasPasses: document.passes != nil)
         if let passes = document.passes, passes.arrayValue == nil { throw ChartError.passesNotAList }
         if verifyID {
             let expected = ChartID.compute(codes: document.palette.map(\.code), rows: document.rows, technique: document.technique,
                                            passes: document.passes, cell: document.chart.cellRaw, noStitch: marked.first)
             guard expected == document.chart.id else { throw ChartError.idMismatch(expected: expected, found: document.chart.id) }
         }
-        if let foundation = document.foundation {
+        // The chain is counted in stitches, so the rule holds only where a cell is one (#265).
+        if let foundation = document.foundation, (document.chart.cell?.kind ?? .stitch) == .stitch {
             // Pass 1 works the bottom row unless the technique starts at the top (WorkSequence),
             // and a shaped row 1 is its stitches, not the chart's width (spec §5.1).
             let y1 = document.techniqueStart == "bottom" ? height - 1 : 0
@@ -241,13 +246,17 @@ public struct Chart: Sendable {
     /// `technique` is hashed raw, so its values are checked here rather than decoded: a type, and
     /// `start`, `first_side` and `rs_direction` inside their enums when present. Mirrors
     /// graphghan.chartdoc.TECHNIQUE_ENUMS.
-    private static func checkTechnique(_ technique: JSONValue) throws {
+    private static func checkTechnique(_ technique: JSONValue, hasPasses: Bool) throws {
         guard let object = technique.objectValue else { throw ChartError.invalidTechnique(field: "technique") }
         guard let type = object["type"]?.stringValue, !type.isEmpty else { throw ChartError.invalidTechnique(field: "type") }
         let allowed = [("start", ["bottom", "top"]), ("first_side", ["RS", "WS"]), ("rs_direction", ["rtl", "ltr"])]
         for (field, values) in allowed {
             guard let value = object[field] else { continue }
             guard let string = value.stringValue, values.contains(string) else { throw ChartError.invalidTechnique(field: field) }
+        }
+        // Only a chart that lists its passes can work a row more than once.
+        if let value = object["passes_per_row"] {
+            guard case .int(let n) = value, n >= 1, hasPasses else { throw ChartError.invalidTechnique(field: "passes_per_row") }
         }
     }
 

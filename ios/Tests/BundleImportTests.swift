@@ -63,6 +63,31 @@ import GraphghanCore
         #expect(harness.model.importFailure == nil)
     }
 
+    // MARK: a pattern that contradicts itself (#265)
+
+    @Test func aGoodPatternHasNothingWorthChecking() async throws {
+        let harness = try await make()
+        let manifest = try #require(await harness.model.importBundle(data: fixture()))
+        #expect(await harness.model.worthChecking(manifest).isEmpty)
+    }
+
+    /// The pattern says 2,400 stitches for a panel of 24. It is compared with what is on the phone, and
+    /// with nothing there yet it says nothing.
+    @Test func aWrongStatedNumberIsWorthChecking() async throws {
+        let harness = try await make()
+        let url = TestFixtures.root.appendingPathComponent("fixtures/verify/manifest-stitches.pattern.json")
+        let manifest = try JSONDecoder().decode(PatternManifest.self, from: Data(contentsOf: url))
+        #expect(await harness.model.worthChecking(manifest).isEmpty)
+
+        _ = try await harness.model.charts.store(TestFixtures.pieces("charts/final-sc/chart.json"))
+        for name in ["strip", "fin", "strap"] {
+            _ = try await harness.model.rows.store(TestFixtures.pieces("pieces/\(name).rows.json"))
+        }
+        let sentences = await harness.model.worthChecking(manifest)
+        #expect(sentences.count == 1)
+        #expect(sentences.first?.hasPrefix("Panel: ") == true)
+    }
+
     @Test func importingLandsOnThePatternItJustOpened() async throws {
         let harness = try await make()
         await harness.model.importBundle(data: try fixture())

@@ -28,6 +28,7 @@ SCHEMA_CANNOT_SAY = {
     "passes-a-row-twice",
     "passes-wrong-colour-unplaced",
     "passes-second-half-unplaced",
+    "passes-run-too-long",
 }
 
 

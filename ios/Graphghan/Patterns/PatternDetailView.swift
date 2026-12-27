@@ -8,6 +8,7 @@ struct PatternDetailView: View {
     @State private var manifest: PatternManifest?
     @State private var chart: Chart?
     @State private var preview: UIImage?
+    @State private var worthChecking: [String] = []
     @State private var loadError: String?
     @State private var showStart = false
     @State private var browsing: ManifestChart?
@@ -15,7 +16,7 @@ struct PatternDetailView: View {
     var body: some View {
         ScrollView {
             if let manifest {
-                PatternDetailContent(manifest: manifest, chart: chart, preview: preview,
+                PatternDetailContent(manifest: manifest, chart: chart, preview: preview, worthChecking: worthChecking,
                                      onStart: { showStart = true }, onBrowse: { browsing = $0 })
             } else if let loadError {
                 ContentUnavailableView("Couldn't load this pattern", systemImage: "wifi.slash", description: Text(loadError))
@@ -43,6 +44,7 @@ struct PatternDetailView: View {
                 let m = try await model.manifest(for: entry.slug, path: entry.manifest)
                 manifest = m
                 if let c = m.defaultChart { chart = try? await model.browseChart(manifest: m, chart: c) }
+                worthChecking = await model.worthChecking(m)
             } catch { loadError = "Connect to the internet to open a pattern for the first time." }
         }
     }

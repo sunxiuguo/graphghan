@@ -117,6 +117,11 @@ BROKEN = {
         passes(lambda listed: listed + [{"label": "Finish off", "runs": []}]),
         "work.passes",
     ),
+    # On no row, wherever the pass is. The count is one a reader must not add to.
+    "passes-run-too-long": (
+        passes(lambda listed: [{"label": "Row 1", "runs": [{"code": "A", "count": 2**62}]}] + listed[1:]),
+        "work.passes",
+    ),
     "passes-wrong-colour-unplaced": (passes(wrong_colour_unplaced), "work.passes"),
     "passes-second-half-unplaced": (passes(second_half_unplaced), "work.passes"),
     "passes-per-row-zero": (

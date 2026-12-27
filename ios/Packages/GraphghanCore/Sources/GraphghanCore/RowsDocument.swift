@@ -15,6 +15,16 @@ public enum RowsError: Error, Equatable {
     case unknownCode(entry: Int, code: String)
     case idMismatch(expected: String, found: String)
     case malformed(String)
+
+    /// The code both readers give this problem (docs/chart-format.md §Verification).
+    public var code: String {
+        switch self {
+        case .unsupportedSchema: "form.schema"
+        case .empty, .gap, .openNotLast, .noEnd, .badRange, .badCount, .unknownCode: "form.entries"
+        case .idMismatch: "form.id"
+        case .malformed: "form.unreadable"
+        }
+    }
 }
 
 /// A written-rows document (schema 1, spec 2026-09-25 §5.2): a piece that is not a grid. Each
