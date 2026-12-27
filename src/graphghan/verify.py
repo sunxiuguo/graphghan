@@ -9,11 +9,11 @@ to refuse, and lists what nobody looked at, so that silence never reads as appro
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import joins, manifestdoc
 from .agreement import chart_asks, manifest_asks, rows_asks, unread_totals
-from .chartdoc import chart_findings, passes_are_placed
+from .chartdoc import chart_findings, parse_runs, passes_are_placed
 from .findings import Finding
 from .manifestdoc import manifest_findings
 from .rowsdoc import rows_findings
@@ -40,7 +40,11 @@ CHART_CODES = (
     "form.technique",
     "form.unreadable",
     "form.written",
+    "odd.colour-twice",
+    "odd.colour-unused",
     "odd.palette",
+    "odd.row-apart",
+    "odd.technique",
     "self.count",
     "self.row-number",
     "self.stats",
@@ -87,6 +91,11 @@ def _refuses(findings: tuple[Finding, ...]) -> bool:
     return any(f.severity == "refuse" for f in findings)
 
 
+def _clean(findings) -> bool:
+    """Nothing in it is proved wrong. What is only likely is for a person to look at."""
+    return not any(f.severity in ("refuse", "ask") for f in findings)
+
+
 def _body(findings, checked, not_checked) -> dict:
     return {
         "findings": [
@@ -118,6 +127,13 @@ class Report:
     def refused(self) -> bool:
         return _refuses(self.findings)
 
+    @property
+    def clean(self) -> bool:
+        return _clean(self.findings)
+
+    def every_finding(self) -> Iterator[Finding]:
+        yield from self.findings
+
     def to_dict(self) -> dict:
         subject = {"kind": self.kind, "id": self.id}
         return {
@@ -140,6 +156,10 @@ class PatternReport:
     @property
     def refused(self) -> bool:
         return _refuses(self.findings) or any(r.refused for _, r in self.documents)
+
+    @property
+    def clean(self) -> bool:
+        return _clean(self.every_finding())
 
     def every_finding(self) -> Iterator[Finding]:
         yield from self.findings
@@ -206,7 +226,9 @@ def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
     out = [
         *_not_compared(doc),
         NotChecked("out.gauge", "A file can't show the maker's own gauge, the drape or the yarn needed."),
-        NotChecked("odd.shape", "Nothing looked for likely mistakes in the shape, the gauge or the chains."),
+        NotChecked(
+            "odd.shape", "Nothing looked for a likely mistake in a row's width, the gauge or the chains."
+        ),
     ]
     if doc.get("passes") is not None:
         stopped = any(f.severity == "refuse" and f.code != "work.cover" for f in findings)
@@ -284,6 +306,24 @@ def _bodies(manifest: dict, documents: Mapping[str, object], reports) -> dict[st
     return out
 
 
+def _shared_key(reports: list[tuple[str, Report]], documents) -> list[tuple[str, Report]]:
+    """The pieces of a pattern often share one key, so a colour is unused only when no chart uses it."""
+    used = set()
+    for path, report in reports:
+        if report.kind == "chart" and not report.refused:
+            doc = documents[path]
+            mine = {code for text in doc["rows"] for code, _ in parse_runs(text)}
+            used |= {(p["code"], p["hex"].lower()) for p in doc["palette"] if p["code"] in mine}
+
+    def kept(path: str, f: Finding) -> bool:
+        if f.code != "odd.colour-unused":
+            return True
+        key = {p["code"]: p["hex"].lower() for p in documents[path]["palette"]}
+        return not any((code, key[code]) in used for code in f.where["codes"])
+
+    return [(p, replace(r, findings=tuple(f for f in r.findings if kept(p, f)))) for p, r in reports]
+
+
 def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternReport:
     """A whole pattern: its manifest, and every chart and written piece the manifest names.
     `documents` is each file's parsed JSON, keyed by the path the manifest gives it."""
@@ -323,6 +363,7 @@ def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternRe
     elif manifest.get("assembly") or manifest.get("pieces"):
         message = "How the pieces go together wasn't checked: another problem comes first."
         not_checked.append(NotChecked("join.seams", message))
+    reports = _shared_key(reports, documents)
     return PatternReport(
         _string(manifest.get("id")), tuple(findings), tuple(reports), PATTERN_CODES, tuple(not_checked)
     )

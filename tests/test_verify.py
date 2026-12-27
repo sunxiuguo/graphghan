@@ -125,6 +125,8 @@ def test_every_refused_chart_is_expected():
 def test_good_charts_are_not_refused(path):
     report = verify_chart(read(path))
     assert not report.refused, report.findings
+    # A warning on a good chart is looked at before it lands (spec 2026-12-26 §11).
+    assert [f for f in report.findings if f.severity == "warn"] == []
 
 
 def test_a_gauge_that_is_not_a_number_is_refused():

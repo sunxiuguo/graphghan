@@ -53,6 +53,7 @@ scaffolded test all build `"final"`.
   span, margins) and answer with the numbers; see design-rules.md for what can and cannot be symmetric.
 
 ## 8. Final
+    uv run graphghan check <slug> --json      # at most three rounds; see SKILL.md
     uv run graphghan render <slug> && uv run graphghan check <slug>
 - The scaffold's tests build every variant at the default stitch and `final` at every gauge; add tests
   for what makes this design correct on top of that.

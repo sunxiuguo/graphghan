@@ -21,8 +21,29 @@ validated row by row, delivered as an offline viewer page and a Stitch Fiddle im
 5. Compose: frame (`twist_frame`, `link_frame`; plaid grounds are hand-drawn, not a frame) (catalog: references/motifs.md), scene, lettering (17 rows/line at sc), motifs clear of the words.
 6. `uv run graphghan options <slug>` → open `patterns/<slug>/build/options/options.html`; show every variant at sc and hdc with stitches × rows, size, colors, changes/row, busiest-row change count (the page shows only the count; find the row in `dist/chart.json` → `stats.color_changes_per_row.per_row` after render), hours.
 7. The person picks; iterate variants (corners, foot motif, border) rather than re-drawing everything.
-8. `uv run graphghan render <slug>` → `dist/`; `uv run graphghan check <slug>` must pass.
+8. `uv run graphghan render <slug>` → `dist/`; `uv run graphghan check <slug>` must pass. Anything you
+   drew or wrote yourself goes through the loop below first.
 9. Ship: commit `dist/`, `uv run graphghan site build`, publish or deploy; hand over chart.png for Stitch Fiddle (references/stitchfiddle.md).
+
+## Check what you made, at most three times
+You are good at the picture and bad at counting; the checker is the other way round. After every change to
+`design.py`, or to a chart, a written piece or an assembly step you wrote by hand:
+
+1. `uv run graphghan check <slug> --json` (or the folder, `.graphghan` file or document you wrote).
+2. Exit 0: stop. Exit 2: nothing was checked, so fix what stderr names; that is not one of the three tries.
+3. Exit 1: take only the findings whose `severity` is `refuse` or `ask`. Each is proved, and says where.
+   Fix the cause, never the number that exposed it: a total that is off means the row or the total is
+   wrong, so go back to what the row should be. Check again.
+4. After the third check that is still not clean, stop. Say what is still wrong in plain words, and
+   don't publish, export or commit it as finished.
+
+- **Never hand-write what code derives:** ids, `stats`, the foundation, the written rows of a chart. You
+  propose the grid, the pieces and how they join.
+- **`warn` findings go to the person, not back into the loop.** They are likely, not proved, and a loop
+  that chases them learns to hide them.
+- **Read out `not_checked` when it matters to the person,** such as seams nobody recorded.
+- **A clean report means the pattern can be worked, not that it is the one they asked for.** Look at the
+  preview yourself, and show it to them.
 
 ## Rules that are not optional (why: references/design-rules.md)
 - No run shorter than 2 stitches in plaid, bands, or other filled areas; braids and letters will have singles.
@@ -41,7 +62,8 @@ validated row by row, delivered as an offline viewer page and a Stitch Fiddle im
 | `graphghan new <slug> --title T` | scaffold a pattern from the template |
 | `graphghan options <slug> [--gauges sc,hdc]` | comparison page for the pick |
 | `graphghan render <slug> [--gauge] [--variant] [--check]` | write or verify `dist/` |
-| `graphghan check <slug>` | invariants + the pattern's tests |
+| `graphghan check <slug>` | what is wrong with the pattern, invariants, the pattern's tests |
+| `graphghan check <slug\|folder\|file> --json` | the report alone; exit 0 clean, 1 proved wrong, 2 nothing to check |
 | `graphghan import <file> --into <slug> [--palette toml] [--page N --region K] [--rows written\|grid] [--reader apple] [--dry-run]` | a chart PDF, a picture of a chart, a 1-px PNG, OXS, or CSV into a pattern folder; lists every grid it finds; `--reader apple` tries the on-device model instead of you (macOS 27) |
 | `graphghan catalog` | refresh motif thumbnails in this skill's `assets/` |
 | `graphghan site build\|serve` | the published pattern feed |

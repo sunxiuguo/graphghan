@@ -553,7 +553,8 @@ person. The codes are the contract between readers; the sentences are not, and m
   maker, and readers open the document and show it.
 - `certainty` is `proved` or `likely`. Only a `proved` finding may refuse.
 
-`graphghan.verify` gives a report: `verify_chart` for a chart document, `verify_rows` for a written-rows
+`graphghan check <pattern> --json` prints the report for a pattern folder, a `.graphghan` file or one
+document, with `clean` false when it has a `refuse` or an `ask`. `graphghan.verify` gives the same report: `verify_chart` for a chart document, `verify_rows` for a written-rows
 document, and `verify_pattern` for a manifest and every file it names, with one report for each inside
 it. A report has every finding, the codes it checked, and a `not_checked` list saying what nobody
 looked at. The `validate_*` functions are the `refuse` findings' sentences. The Swift reader throws the
@@ -592,6 +593,10 @@ first problem that refuses, and the error's `code` gives its code; `Agreement` r
 | `self.count` | ask | the total a row's words end with is not its pass's, or its entry's `count` |
 | `self.stats` | ask | `stats`, or a manifest's chart entry, is not what the grid gives |
 | `odd.palette` | warn | two codes differ only by case |
+| `odd.colour-twice` | warn (Python) | two colours have the same hex; a no-stitch colour is not one of them |
+| `odd.colour-unused` | warn (Python) | no stitch uses a colour, in this chart or another of the pattern's with the same key |
+| `odd.row-apart` | warn (Python) | a grid row shares no column with the row below it |
+| `odd.technique` | warn (Python) | the technique's type is a known one in other letters: `Rows` |
 | `join.place` | refuse | a join breaks a rule of §Joins, or names a piece, copy, row or stitch the pattern does not have |
 | `join.count` | ask | `match` is `stitch`, the join is not `adjusted`, and the two sides have different counts |
 | `join.length` | warn, likely | `match` is `length`, there is no `fit`, and one side is more than 15% longer |

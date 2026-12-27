@@ -40,6 +40,17 @@ def published(meta, design) -> list[tuple[str, str]]:
     return entries
 
 
+def built_docs(meta, design) -> list[tuple[str, dict]]:
+    """Every published chart built in memory, as (its path on the site, its document), default first."""
+    docs = []
+    for variant, gauge in published(meta, design):
+        g, report = design.build(gauge, variant)
+        # Through JSON, so that what is looked at is what a reader would get.
+        doc = json.loads(json.dumps(chart_json(g.a, meta, gauge, report, variant)))
+        docs.append((f"charts/{chart_key(variant, gauge)}/chart.json", doc))
+    return docs
+
+
 def render_published(pattern_dir: str | Path, meta, design) -> list[dict]:
     d = Path(pattern_dir)
     entries = published(meta, design)
