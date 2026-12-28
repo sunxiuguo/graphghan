@@ -18,6 +18,8 @@ final class RecordingBackend: ActivityBackend {
     /// interleaving two calls instead of serializing them.
     var suspendOnEnd = false
     private(set) var calls: [Call] = []
+    /// The state the last `update` carried.
+    private(set) var lastState: WorkActivityState?
     private var actives: [ActiveActivity] = []
     private var nextID = 1
 
@@ -28,7 +30,10 @@ final class RecordingBackend: ActivityBackend {
         calls.append(.start(info.projectID))
         return id
     }
-    func update(id: String, state: WorkActivityState) async { calls.append(.update(id, state.row, state.runIndex)) }
+    func update(id: String, state: WorkActivityState) async {
+        calls.append(.update(id, state.row, state.runIndex))
+        lastState = state
+    }
     func end(id: String, state: WorkActivityState?, immediately: Bool) async {
         if suspendOnEnd { await Task.yield() }
         actives.removeAll { $0.id == id }

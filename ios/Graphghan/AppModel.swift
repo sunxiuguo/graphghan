@@ -47,7 +47,7 @@ final class AppModel {
     /// Charts seen this launch, so the synchronous `onApply` hook can build activity info without an await.
     private var chartCache: [String: Chart] = [:]
     /// The activity refresh the last `apply` kicked off, so an intent can wait for it (below).
-    private var activityUpdate: Task<Void, Never>?
+    private(set) var activityUpdate: Task<Void, Never>?
     /// The Spotlight work the last project change kicked off (spec §4.2), so tests can wait for it.
     /// Every scheduled task awaits the one before it, so refreshes and upserts land in the order
     /// they were asked for: an older full refresh can never re-add an entity a newer one deleted.
@@ -99,10 +99,7 @@ final class AppModel {
         // read the chart. Without it the hook does nothing, which is what an activity-less project
         // wants anyway.
         projects.onApply = { [weak self] project, sequence, step in
-            guard let self, let chart = self.chartCache[project.chartID] else { return }
-            let info = LiveActivityState.info(projectID: project.id, chart: chart, sequence: sequence, title: self.activityTitle(for: project))
-            guard let state = LiveActivityState.make(cursor: step.cursor, sequence: sequence, step: project.step, perRepetition: project.tapPerRepetition) else { return }
-            self.activityUpdate = Task { await self.liveActivity.update(projectID: project.id, info: info, state: state) }
+            self?.refreshActivity(for: project, sequence: sequence, cursor: step.cursor)
         }
         // A step changes one project's percent and last-worked, which Spotlight shows under the
         // title: upsert that one entity, with the sequence the step already has, so the tap path
@@ -822,6 +819,21 @@ final class AppModel {
             guard let self else { return }
             await self.reindexOne(await self.snapshot(for: project, sequence: sequence))
         }
+    }
+
+    /// Pushes the project's state at `cursor` to its activity; nothing when it has none.
+    private func refreshActivity(for project: Project, sequence: WorkSequence, cursor: Cursor) {
+        guard let chart = chartCache[project.chartID],
+              let state = LiveActivityState.make(cursor: cursor, sequence: sequence, step: project.step, perRepetition: project.tapPerRepetition) else { return }
+        let info = LiveActivityState.info(projectID: project.id, chart: chart, sequence: sequence, title: activityTitle(for: project))
+        activityUpdate = Task { await liveActivity.update(projectID: project.id, info: info, state: state) }
+    }
+
+    /// The step decides whether a short run shows its count (#279), so the lock screen is told
+    /// about a change now rather than at the next tap.
+    func setCountStep(_ step: CountStep, for project: Project, in sequence: WorkSequence) throws {
+        try projects.setCountStep(step, for: project)
+        refreshActivity(for: project, sequence: sequence, cursor: project.cursor)
     }
 
     /// Tells the controller about the activity the system already shows for this project.

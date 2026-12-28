@@ -9,7 +9,7 @@ Run this on a device build (`ios/README.md`) before dispatching the TestFlight w
 - [ ] Tap the panel, the band, and the capsule: each advances exactly one run. Swipe right: back.
 - [ ] Row 42 of Craigh na Dun: the first eight runs show the braid sequence; run 11 (117 Cream) shows "0 of 117", the capsule reads "+10", each tap adds ten and the ring fills in; the ticks under the row read 10 … 110. At "110 of 117" the capsule reads "+7".
 - [ ] Long-press the capsule: the step picker; choose "One tap per run": the capsule is a checkmark and one tap finishes the fill.
-- [ ] Row 5, the 8 Deep Green, "Count by 5": the panel reads "0 of 8" and the capsule "+5", then "5 of 8" and "+3". "Count by 10" there: "8" and a checkmark. The repeat after it keeps its checkmark on every step.
+- [ ] Row 5, the 8 Deep Green, "Count by 5": the panel reads "0 of 8" and the capsule "+5", then "5 of 8" and "+3". Back to "0 of 8", then "Count by 10": "8" and a checkmark. The repeat after it keeps its checkmark on every step.
 - [ ] Last run of a row, tap: the panel reads "Ch 1 in Gold, turn"; the capsule reads "Turned"; tap again: row 43.
 - [ ] Long-press a stitch in the current row: the cursor jumps there.
 - [ ] Pinch in on the band, or tap the row number: the whole chart, worked rows solid, row 42 a Heather line. Pinch out or tap again: the band.

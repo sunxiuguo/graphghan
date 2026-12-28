@@ -97,7 +97,7 @@ struct WorkView: View {
                    onClose: { dismiss() },
                    onJump: { showJump = true },
                    onJumpWithinRow: { run, stitch in perform(.jump(row: cursor.row, run: run, stitch: stitch), sequence: sequence) },
-                   onSetStep: { step in try? model.projects.setCountStep(step, for: project) },
+                   onSetStep: { step in try? model.setCountStep(step, for: project, in: sequence) },
                    onSetPerRepetition: { on in try? model.projects.setTapPerRepetition(on, for: project) },
                    bandStyle: project.chartStyle,
                    onSetBandStyle: { style in try? model.projects.setBandStyle(style, for: project) },
