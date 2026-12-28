@@ -40,6 +40,19 @@ import GraphghanCore
         #expect(h.project.cursor == .start && h.backend.calls.last == .update("act1", 1, 0))
     }
 
+    /// #279: the step decides whether a short run shows its count, so choosing one tells the lock
+    /// screen at once and leaves the cursor where it was.
+    @Test func choosingAStepRefreshesTheLockScreen() async throws {
+        let h = try await make()
+        let (info, state) = try #require(await h.model.activityState(for: h.project))
+        await h.model.liveActivity.start(projectID: h.project.id, info: info, state: state)
+        let sequence = try await h.model.projects.sequence(for: h.project)
+        try h.model.setCountStep(.one, for: h.project, in: sequence)
+        await h.model.activityUpdate?.value
+        #expect(h.project.step == .one && h.project.cursor == .start)
+        #expect(h.backend.calls.last == .update("act1", 1, 0) && h.backend.lastState?.counting == true)
+    }
+
     @Test func staleProjectEndsTheActivity() async throws {
         let h = try await make()
         let (info, state) = try #require(await h.model.activityState(for: h.project))

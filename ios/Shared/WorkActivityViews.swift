@@ -114,7 +114,7 @@ private struct RunButtons: View {
             .buttonBorderShape(.capsule)
             .tint(backHex.map(YarnSurface.fill) ?? Color.mossDeep)
             .disabled(backHex == nil)
-            .accessibilityLabel("Back one run")
+            .accessibilityLabel(state.stitch > 0 ? "Back one step" : "Back one run")
             Button(intent: AdvanceRunIntent(projectID: info.projectID)) {
                 Text(state.atBoundary ? "Turned" : "Done").font(size.doneFont).frame(maxWidth: .infinity, minHeight: size.height)
                     .foregroundStyle(doneHex.map(YarnSurface.foreground) ?? Color.cream)
