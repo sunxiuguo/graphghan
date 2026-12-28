@@ -314,7 +314,7 @@ import ProseReaderKit
         var records: [ImportRecord] = []
         for piece in pieced.outline.pieces {
             guard case .chart(let c) = piece.kind, let s = piece.pairedSection else { continue }
-            records.append(await importer.check(chart: pieced.charts[c], section: pieced.sections[s], pageTexts: reading.pageTexts, progress: nil))
+            records.append(await importer.check(chart: pieced.charts[c], section: pieced.sections[s], pageTexts: reading.pageTexts, progress: nil).record)
         }
         let sections = await asked.sections.compactMap { $0 }
         #expect(sections.count == 2 && sections.allSatisfy { $0.rows == 15 })
@@ -393,6 +393,24 @@ import ProseReaderKit
         // The first piece's record, not the second's "not checked".
         let chart = try await base.charts.chart(id: try #require(front.chart))
         #expect(ImportRecord(json: chart.document.ext) == finished)
+    }
+
+    /// A row taken as written can make two pieces one chart: what was settled on the second is kept.
+    @Test func aFoldedPieceKeepsWhatWasSettledOnIt() async throws {
+        let base = try await make()
+        let importer = base.importer()
+        let reading = try await readBag(importer, distinctBack: false)
+        let pieced = try #require(reading.pieced)
+        let draft = OutlineDraft(pieced.outline, charts: pieced.charts)
+        let front = ImportRecord(grid: true, check: .finished, rowsChecked: 15, rowsTotal: 15, rowsDisagree: [2], gaugePrinted: false, problem: nil)
+        var back = front
+        back.rowsDisagree = [5]
+        back.rowsAnswered = [5]
+        let manifest = try await importer.savePieced(reading, draft: draft, records: [0: front, 1: back])
+        #expect(manifest.charts.count == 1)
+        let chart = try await base.charts.chart(id: manifest.charts[0].id)
+        let record = try #require(ImportRecord(json: chart.document.ext))
+        #expect(record.rowsDisagree == [2, 5] && record.rowsAnswered == [5] && record.openRows == [2])
     }
 
     /// Review Focus 1: one chart left and nothing else saves as manifest 1, as a one-chart PDF does.
@@ -520,12 +538,14 @@ import ProseReaderKit
         let clean = try await make().importer(rowReader: StubRowReader(document: Self.chartDocument(), delayPerRow: .zero))
         let reading = try await clean.read(pdf, fileName: "drawn.pdf")
         let seen = Progress()
-        let record = await clean.check(reading) { p in Task { await seen.add(p) } }
-        #expect(record == ImportRecord(grid: true, check: .finished, rowsChecked: 15, rowsTotal: 15, rowsDisagree: [], gaugePrinted: false, problem: nil))
+        let checked = await clean.check(reading) { p in Task { await seen.add(p) } }
+        var agreed = ImportRecord(grid: true, check: .finished, rowsChecked: 15, rowsTotal: 15, rowsDisagree: [], gaugePrinted: false, problem: nil)
+        agreed.readings = ["picture", "rows"]
+        #expect(checked == CheckedChart(record: agreed))
         try await Task.sleep(for: .milliseconds(50))
         #expect(await seen.items.contains(.checking(done: 15, of: 15)))
         let wrong = try await make().importer(rowReader: StubRowReader(document: Self.chartDocument(wrongRow: 5), delayPerRow: .zero))
-        let record2 = await wrong.check(try await wrong.read(pdf, fileName: "drawn.pdf"), progress: nil)
+        let record2 = await wrong.check(try await wrong.read(pdf, fileName: "drawn.pdf"), progress: nil).record
         #expect(record2.check == .finished && record2.rowsDisagree == [5] && record2.problem == nil)
     }
 
@@ -537,7 +557,7 @@ import ProseReaderKit
         let importer = try await make().importer(rowReader: StubRowReader(document: Self.chartDocument(), delayPerRow: .zero, asked: asked))
         let reading = try await importer.read(try #require(PDFTestDocuments.chart(rows: true, rowsText: construction)), fileName: "drawn.pdf")
         #expect(reading.source == .grid(page: 1, rowsToCheck: 0))
-        #expect(await importer.check(reading, progress: nil).check == .noRows)
+        #expect(await importer.check(reading, progress: nil).record.check == .noRows)
         #expect(await asked.sections.isEmpty)
     }
 
@@ -551,7 +571,7 @@ import ProseReaderKit
         let pdf = try #require(PDFTestDocuments.chart(rows: true, rowsText: [body, strap, PDFTestDocuments.colourRows].joined(separator: "\n")))
         let reading = try await importer.read(pdf, fileName: "drawn.pdf")
         #expect(reading.source == .grid(page: 1, rowsToCheck: Self.chartHeight))
-        let record = await importer.check(reading, progress: nil)
+        let record = await importer.check(reading, progress: nil).record
         #expect(record.check == .finished && record.rowsDisagree == [] && record.problem == nil)
         let section = try #require(await asked.sections.first ?? nil)
         #expect(section.rows == Self.chartHeight && section.lastRow == Self.chartHeight && section.blocks.first?.text.hasPrefix("Row 1: 3 B") == true)
@@ -608,7 +628,7 @@ import ProseReaderKit
         doc.written_rows?[4].runs = []
         doc.written_rows?[4].error = "no colour named"
         let importer = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
-        let record = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
+        let record = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil).record
         #expect(record.check == .finished && record.problem == "row 5: no colour named")
         #expect(record.rowsUnread == 1 && record.rowsDisagree.isEmpty)
         #expect(record.sentence == "1 written row couldn't be read (row 5: no colour named). The rest agree with the chart.")
@@ -620,7 +640,7 @@ import ProseReaderKit
         doc.written_rows?[4].runs = []
         doc.written_rows?[4].error = "no colour named"
         let importer = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
-        let record = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
+        let record = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil).record
         #expect(record.rowsUnread == 1 && record.rowsDisagree == [3])
         #expect(record.sentence?.hasPrefix("1 written row couldn't be read (row 5: no colour named).") == true)
         #expect(record.sentence?.contains("Row 3 disagrees with the chart.") == true)
@@ -632,7 +652,7 @@ import ProseReaderKit
         let doc = Self.refusedByABusyModel(Self.chartDocument())
         let importer = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
         let reading = try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf")
-        let record = await importer.check(reading, progress: nil)
+        let record = await importer.check(reading, progress: nil).record
         #expect(record.check == .finished && record.rowsTotal == Self.chartHeight && record.rowsChecked == 0)
         #expect(record.problem == ImportRecord.modelBusy)
         #expect(record.sentence == "The on-device model is busy; try the check again in a minute.")
@@ -649,13 +669,13 @@ import ProseReaderKit
         doc.written_rows?[4].runs = []
         doc.written_rows?[4].error = ReaderFailure.modelBusy
         let importer = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
-        let record = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
+        let record = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil).record
         #expect(record.problem == ImportRecord.modelBusy && record.rowsChecked == Self.chartHeight)
         #expect(record.sentence == "The on-device model is busy; 15 of 15 written rows were checked. Try the check again in a minute.")
         doc.written_rows?[6].runs = []
         doc.written_rows?[6].error = "no colour named"
         let mixed = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
-        let second = await mixed.check(try await mixed.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
+        let second = await mixed.check(try await mixed.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil).record
         #expect(second.problem == "row 5: the on-device model is busy; row 7: no colour named")
     }
 
@@ -670,19 +690,99 @@ import ProseReaderKit
         #expect(PDFImporter.unreadSentence((1...77).map { "row \($0): why" }).count < 200)
     }
 
-    /// A comparison that cannot run reports itself as one, and never as agreement: on a device
-    /// it said "2 written rows couldn't be read (...). The rest agree with the chart" while
-    /// `crossCheck` had returned incomparable and nothing had been compared (#176).
+    /// A question about the whole chart is said in its own words, and never as agreement: on a device
+    /// the check said "The rest agree with the chart" when nothing had been compared (#176).
     @Test func aCheckThatCannotCompareSaysSoAndClaimsNoAgreement() async throws {
         var doc = Self.chartDocument()
-        // A code the palette does not carry makes the whole comparison incomparable.
+        doc.chart = nil
+        doc.written_rows = doc.written_rows?.map { r in
+            var r = r
+            r.runs.append([.code("A"), .count(2)])
+            return r
+        }
+        let importer = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
+        let checked = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
+        let sentence = try #require(checked.record.sentence)
+        #expect(checked.record.rowsChecked == 0, "nothing was compared, so nothing was checked")
+        #expect(!sentence.contains("agree"), "\(sentence)")
+        #expect(sentence.hasPrefix("Every written row is 2 stitches longer than the picture"))
+        #expect(sentence.hasSuffix("The chart is as drawn."))
+        #expect(checked.questions.rows.isEmpty)
+    }
+
+    /// One row with a code the key does not have is that row's question, and the rest are compared.
+    @Test func aRowInAnUnknownCodeIsOneQuestion() async throws {
+        var doc = Self.chartDocument()
         doc.written_rows?[2].runs = [[.code("RS"), .count(Self.chartWidth)]]
         let importer = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
-        let record = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
-        let sentence = try #require(record.sentence)
-        #expect(record.rowsChecked == 0, "nothing was compared, so nothing was checked")
-        #expect(!sentence.contains("agree"), "\(sentence)")
-        #expect(sentence.hasPrefix("Written rows could not be compared with the chart:"))
+        let checked = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
+        #expect(checked.record.rowsDisagree == [3] && checked.record.problem == nil)
+        let question = try #require(checked.questions.rows.first)
+        #expect(checked.questions.rows.count == 1 && question.row == 3 && question.asWritten == nil)
+        #expect(question.why == "It uses RS, which isn't one of this chart's colours.")
+    }
+
+    /// A row the model failed on comes back as row 0, and its text still says which it is: the row that
+    /// is really gone is the only one asked about.
+    @Test func aRowTheModelFailedOnIsNotCalledMissing() async throws {
+        var doc = Self.chartDocument()
+        let failed = try #require(doc.written_rows?[3])
+        doc.written_rows?[3] = .init(row: 0, page: failed.page, text: "Row 4: 9 A", runs: [], total: nil, error: "refused")
+        doc.written_rows?.remove(at: 8)
+        let importer = try await make().importer(rowReader: StubRowReader(document: doc, delayPerRow: .zero))
+        let checked = await importer.check(try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf"), progress: nil)
+        #expect(checked.record.rowsDisagree == [9] && checked.record.rowsUnread == 1)
+    }
+
+    /// Waits to be cancelled, then returns the rows it has.
+    struct StoppedRowReader: RowReading {
+        let document: ProseDocument
+        func read(pages: [String], section: RowSection?, progress: (@Sendable (ReaderProgress) -> Void)?) async -> ProseDocument {
+            try? await Task.sleep(for: .seconds(60))
+            return document
+        }
+    }
+
+    /// "Rows 4-6" failing is one entry that stands for three rows. It covers no other gap: a check that
+    /// stopped before rows 2 and 3 were read got as far as row 1.
+    @Test func aRangeTheModelFailedOnHidesNoOtherGap() async throws {
+        var doc = Self.chartDocument()
+        doc.written_rows?.removeAll { ![1, 7, 8].contains($0.row) }
+        doc.written_rows?.append(.init(row: 0, page: 2, text: "Rows 4-6: 9 A", runs: [], total: nil, error: "refused"))
+        let importer = try await make().importer(rowReader: StoppedRowReader(document: doc))
+        let reading = try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf")
+        let task = Task { await importer.check(reading, progress: nil).record }
+        task.cancel()
+        let record = await task.value
+        #expect(record.check == .stopped && record.rowsUnread == 1 && record.rowsDisagree.isEmpty)
+        #expect(record.rowsChecked == 1)
+    }
+
+    /// How far a check got, as Python counts it: a misread number is no progress, and a gap ends it.
+    @Test func theCheckReachesTheFirstRowNobodyCompared() {
+        #expect(PDFImporter.reached([1, 2, 4, 5], asked: [3, 30], written: [1, 2, 30, 4, 5], unread: 0, total: 77) == 5)
+        #expect(PDFImporter.reached([1, 2, 4, 5], asked: [], written: [1, 2, 4, 5], unread: 0, total: 77) == 2)
+        #expect(PDFImporter.reached([1, 2, 4, 5], asked: [], written: [1, 2, 4, 5], unread: 1, total: 77) == 5)
+        #expect(PDFImporter.reached([1, 2], asked: [3], written: [1, 2, 3], unread: 0, total: 3) == 3)
+        #expect(PDFImporter.reached([], asked: [1], written: [1], unread: 0, total: 77) == 0)
+    }
+
+    /// A row taken as written goes into the chart that is saved, and only that row (#264).
+    @Test func aRowTakenAsWrittenIsTheChartsRow() async throws {
+        let base = try await make()
+        let importer = base.importer(rowReader: StubRowReader(document: Self.chartDocument(wrongRow: 5), delayPerRow: .zero))
+        let reading = try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf")
+        let checked = await importer.check(reading, progress: nil)
+        #expect(checked.questions.rows.map(\.row) == [5])
+        let settled = checked.questions.apply([5: .written], to: reading.draft, record: checked.record)
+        let manifest = try await importer.save(reading, record: settled.record, draft: settled.draft)
+        let saved = try await base.charts.chart(id: manifest.charts[0].id)
+        let before = reading.bundle.charts[0].chart
+        let changed = before.cells.indices.filter { before.cells[$0] != saved.cells[$0] }
+        #expect(changed.map { $0 / Self.chartWidth } == [Self.chartHeight - 5] && changed.map { $0 % Self.chartWidth } == [5])
+        let record = try #require(ImportRecord(json: saved.document.ext))
+        #expect(record.rowsDisagree == [5] && record.rowsAnswered == [5] && record.openRows.isEmpty)
+        #expect(record.sentence == "You settled every row that differed from its written instructions.")
     }
 
     /// The reader writes these words and the record matches them across a package boundary, so
@@ -695,16 +795,16 @@ import ProseReaderKit
         let none = try await make().importer(rowReader: nil, modelUnavailable: "needs iOS 26")
         let reading = try await none.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf")
         #expect(reading.source == .grid(page: 1, rowsToCheck: Self.chartHeight))
-        #expect(await none.check(reading, progress: nil).check == .unavailable)
+        #expect(await none.check(reading, progress: nil).record.check == .unavailable)
         let noRows = try await none.read(try #require(PDFTestDocuments.chart(rows: false)), fileName: "drawn.pdf")
         #expect(noRows.source == .grid(page: 1, rowsToCheck: 0))
-        #expect(await none.check(noRows, progress: nil).check == .noRows)
+        #expect(await none.check(noRows, progress: nil).record.check == .noRows)
     }
 
     @Test func aCancelledCheckIsStoppedAtTheRowsRead() async throws {
         let importer = try await make().importer(rowReader: StubRowReader(document: Self.chartDocument(), delayPerRow: .milliseconds(200)))
         let reading = try await importer.read(try #require(PDFTestDocuments.chart(rows: true)), fileName: "drawn.pdf")
-        let task = Task { await importer.check(reading, progress: nil) }
+        let task = Task { await importer.check(reading, progress: nil).record }
         try await Task.sleep(for: .milliseconds(500))
         task.cancel()
         let record = await task.value

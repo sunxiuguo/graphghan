@@ -66,12 +66,14 @@ jobs:
   ios:
     needs: ios-changes
     if: ${{ needs.ios-changes.outputs.run == 'true' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "27.3"
       SIMULATOR_DEVICE: iPhone 17
-      SIMULATOR_OS: "26.2"
+      # Not XCODE_VERSION's number: the image carries Xcode 27.3 but no iOS 27.3 runtime, and 27.2 is
+      # the newest one it has an iPhone 17 for.
+      SIMULATOR_OS: "27.2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -120,8 +122,11 @@ jobs:
         run: |
           xcodebuild test -project Graphghan.xcodeproj -scheme Graphghan \
             -destination "$DESTINATION" -derivedDataPath build/DerivedData \
-            -resultBundlePath "$RUNNER_TEMP/TestResults.xcresult" | tail -n 60
-          test "${PIPESTATUS[0]}" -eq 0
+            -resultBundlePath "$RUNNER_TEMP/TestResults.xcresult" | tee "$RUNNER_TEMP/app-tests.log" | tail -n 60
+          passed="${PIPESTATUS[0]}"
+          # What failed and why, which the last 60 lines rarely hold, and what the speed test measured.
+          grep -E "recorded an issue|^Measured: " "$RUNNER_TEMP/app-tests.log" || true
+          test "$passed" -eq 0
       # The renders are an aid for eyeballing layouts, not a gate: the first run on this job went red
       # on a green test suite because the artifact service was unreachable (ENOTFOUND), so an upload
       # failure must not fail the job. The test results upload below stays fatal-on-failure only.
@@ -196,14 +201,14 @@ jobs:
       && github.event.pull_request.draft == false
       && github.event.pull_request.head.repo.full_name == github.repository
       && needs.ios-changes.outputs.run == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     # Headroom, not a measurement. The xcodebuild below was measured at 25s with
     # cold DerivedData on an M-series laptop; the rest of this job is a checkout
     # and a toolchain install. 30 minutes is here to stop a wedged runner burning
     # an hour, not because anything approaches it.
     timeout-minutes: 30
     env:
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "27.3"
       # Overrides the workflow-level value: this is the job that wants the
       # pinned Revyl CLI.
       MISE_DISABLE_TOOLS: ""
@@ -228,8 +233,8 @@ jobs:
         with: {persist-credentials: false}
       # Same pin as the `ios` job, and for the same reason: this artifact should
       # be built by the Xcode the app is tested and shipped with.
-      # `.revyl/config.yaml` names the matching Revyl build image, so a bump is a
-      # three-line edit across this file and that one.
+      # testflight.yml holds the third pin. `.revyl/config.yaml` names the Revyl
+      # build image, which follows as closely as Revyl's own list allows.
       - name: Select Xcode
         if: steps.key.outputs.have == 'true'
         env:

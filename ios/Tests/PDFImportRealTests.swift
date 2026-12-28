@@ -102,9 +102,10 @@ import ProseReaderKit
             }, total: r.total)
         }
         #expect(rows.count == 77)
-        let outcome = RowsChart.crossCheck(rows: rows, codes: (doc.palette ?? []).map(\.code), grid: chart.cells, width: chart.width, height: chart.height,
-                                           row1: doc.chart?.row1 ?? "bottom-right")
-        #expect(outcome == .compared(disagree: [], warnings: []), "\(outcome)")
+        let found = Evidence.compare(grid: chart.cells, width: chart.width, height: chart.height, rows: rows, codes: (doc.palette ?? []).map(\.code),
+                                     colours: chart.palette.map(\.name), row1: doc.chart?.row1 ?? "bottom-right",
+                                     ground: RowsChart.background(of: chart.cells, width: chart.width, height: chart.height))
+        #expect(found.findings.isEmpty && found.compared.count == 77 && found.ground != nil, "\(found)")
     }
 
     /// Orca's light blue is the background its panel is drawn on, not a yarn (#205): the palette

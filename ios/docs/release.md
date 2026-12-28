@@ -14,6 +14,23 @@ distribution on, so every processed build reaches the team without review; the e
 it off, so an outside tester gets a build only when one is added to that group by hand (step 5 under
 "Shipping a build"). Nothing in the workflow adds a build to a group.
 
+## Which Xcode
+
+Three places pin it, and they move together: `XCODE_VERSION` in both macOS jobs of `ci.yml` and in
+`testflight.yml`. All three are on **27.3** (iOS 27.3 SDK, Swift 6.4) on GitHub's `xcode-27` runner,
+which is a macOS 27 image that carries only Xcode 27 releases. The app still runs on iOS 17 and
+later; the SDK is what it is built with, not what it needs.
+
+- From April 2027 App Store Connect refuses an upload built with anything older than Xcode 27
+  (ITMS-90725, first seen on build 37).
+- `SIMULATOR_OS` is a separate number. The image has Xcode 27.3 but no iOS 27.3 simulator runtime, so
+  the app tests run on iOS 27.2.
+- `.github/actionlint.yaml` declares the `xcode-27` label, which the pinned actionlint does not know.
+- `.revyl/config.yaml` names a Revyl image, used only by `revyl build`. Revyl stops at 27.2 for now.
+- The first upload from a new Xcode is only proven by a merge. Before one, run the TestFlight
+  workflow by hand on the branch with `validate_only` ticked: it archives, signs, exports and has
+  Apple validate the result, and uploads nothing to TestFlight.
+
 ## One-time setup
 
 Done once per account/app; the state persists in the Apple developer portal, App Store Connect, and the repository secrets.
@@ -64,6 +81,7 @@ but whose tag did not land.
 - Signing: "No Apple Distribution identity" means the p12 secret lacks its private key or the certificate expired. Regenerate the p12 and the profiles.
 - Export: 'No "iOS App Store" profiles ... matching' means a profile name drifted between `project.yml`, `ExportOptions-ci.plist`, and the portal, or the widget profile secret is missing.
 - Tag or notes failed after the upload: the build IS uploaded. Do not re-run; follow the message in the log (tag by hand, or set the notes in App Store Connect). Tag promptly: the next merge derives its build number from the newest tag, and without this one it would reuse the number App Store Connect already has.
+- "altool reported an error but exited 0": read the lines above it. If they include `UPLOAD SUCCEEDED` and a delivery UUID, wait for Apple's mail that the build has completed processing, then tag it by hand as above. Build 39, the first upload from Xcode 27.3, went this way: altool logs an error about a missing `CDUploaderStateInfoResumeFilePath` on an upload that worked, and `upload.sh` now ignores that one line.
 - The `testflight` job of a CI run was skipped: its `decide` job found nothing worth shipping, or a test job failed. The job's log says which. The decision is `ios/Scripts/should-ship.sh` (tested by `mise run script-test`): it refuses a commit already contained in the newest `ios-build-*` tag, and otherwise ships only when something under `ios/`, less docs, tests and scripts, has changed since that tag.
 - Two merges close together: the second run does not ship, because its commit is an ancestor of what the first one just tagged. Before #193 it did, uploading older code under a higher build number -- build 23 is `e469d33`, which predates build 22's `9388b26`. If that ever recurs, the older build should be expired in App Store Connect rather than left for a tester to install.
 - Distribution logs are attached as the `xcdistributionlogs` artifact on failure.

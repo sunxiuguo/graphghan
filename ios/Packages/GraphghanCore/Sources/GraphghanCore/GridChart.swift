@@ -17,7 +17,21 @@ public struct ImportRecord: Sendable, Equatable {
     /// seventy-five (#176).
     public var rowsUnread: Int
     public var gaugePrinted: Bool
-    /// Why the rows could not be compared at all (`CheckOutcome.incomparable`), when they could not.
+    /// What was read, of `picture`, `rows` and `totals`; empty in a record made before #264.
+    public var readings: [String] = []
+    /// The rows that differed and that the maker has settled, either way.
+    public var rowsAnswered: [Int] = []
+    /// The rows that differ and that nobody has settled.
+    public var openRows: [Int] { rowsDisagree.filter { !rowsAnswered.contains($0) } }
+    /// One record for two pieces that came out as the same chart: every row either check asked about, and
+    /// settled only where neither has it open.
+    public func joined(with other: ImportRecord) -> ImportRecord {
+        var out = self
+        out.rowsDisagree = Set(rowsDisagree + other.rowsDisagree).sorted()
+        out.rowsAnswered = Set(rowsAnswered + other.rowsAnswered).subtracting(openRows + other.openRows).sorted()
+        return out
+    }
+    /// Why the rows could not be compared at all, when they could not: a question about the whole chart.
     public var problem: String?
 
     /// The one `problem` the app words for the maker rather than reporting as it stands: the
@@ -47,6 +61,8 @@ public struct ImportRecord: Sendable, Equatable {
             "rows_disagree": .array(rowsDisagree.map(JSONValue.int)), "rows_unread": .int(rowsUnread),
             "gauge_printed": .bool(gaugePrinted),
         ]
+        if !readings.isEmpty { o["readings"] = .array(readings.map(JSONValue.string)) }
+        if !rowsAnswered.isEmpty { o["rows_answered"] = .array(rowsAnswered.map(JSONValue.int)) }
         if let problem { o["problem"] = .string(problem) }
         return .object(["graphghan": .object(["import": .object(o)])])
     }
@@ -59,11 +75,15 @@ public struct ImportRecord: Sendable, Equatable {
                   rowsDisagree: (o["rows_disagree"]?.arrayValue ?? []).compactMap(\.intValue),
                   rowsUnread: o["rows_unread"]?.intValue ?? 0, gaugePrinted: o["gauge_printed"]?.boolValue ?? false,
                   problem: o["problem"]?.stringValue)
+        readings = (o["readings"]?.arrayValue ?? []).compactMap(\.stringValue)
+        rowsAnswered = (o["rows_answered"]?.arrayValue ?? []).compactMap(\.intValue)
     }
 
     /// The sentence the sheet and the detail screen show for this record (spec §5.4, §6.3); nil
     /// when there is nothing to say.
     public var sentence: String? {
+        let rowsDisagree = openRows
+        let disagree = rowsDisagree.isEmpty ? "" : " " + Self.disagreeSentence(rowsDisagree, settled: !rowsAnswered.isEmpty)
         if problem == Self.modelBusy {
             // How far it got before the model stopped answering is the whole of what tells a
             // refusal that began at once apart from one that set in part way down (#176).
@@ -76,38 +96,50 @@ public struct ImportRecord: Sendable, Equatable {
         // `rowsChecked > 0` is what says a comparison actually happened. Without it this branch
         // ran for a check that came back incomparable and told the maker "the rest agree with
         // the chart" when nothing had been compared at all (#176).
-        if let problem, rowsUnread > 0, rowsChecked > 0 {
-            let lost = "\(rowsUnread) written row\(rowsUnread == 1 ? "" : "s") couldn't be read (\(problem))."
-            let disagree = rowsDisagree.isEmpty ? "" : " " + Self.disagreeSentence(rowsDisagree)
+        // A record made on a Mac gives no reason.
+        if rowsUnread > 0, rowsChecked > 0 {
+            let lost = "\(rowsUnread) written row\(rowsUnread == 1 ? "" : "s") couldn't be read\(problem.map { " (\($0))" } ?? "")."
             // A check that was stopped part way has rows nobody looked at, and they are not
             // "the rest agree": only the rows actually reached were compared.
             if check == .stopped, rowsChecked < rowsTotal {
                 return lost + " Checked up to row \(rowsChecked); \(rowsChecked + 1)–\(rowsTotal) not checked." + disagree
             }
-            return lost + (rowsDisagree.isEmpty ? " The rest agree with the chart." : disagree)
+            if rowsDisagree.isEmpty { return lost + (rowsAnswered.isEmpty ? " The rest agree with the chart." : " You settled every other row that differed.") }
+            return lost + disagree
+        }
+        // A question about the whole chart is a sentence of its own (#264).
+        if let problem, problem.hasSuffix("."), !readings.isEmpty {
+            let lost = rowsUnread > 0 ? " \(rowsUnread) row\(rowsUnread == 1 ? "" : "s") could not be read at all." : ""
+            return problem + lost + (rowsDisagree.isEmpty ? " The chart is as drawn." : disagree)
         }
         if let problem {
             let lost = rowsUnread > 0 ? " \(rowsUnread) row\(rowsUnread == 1 ? "" : "s") could not be read at all." : ""
             return "Written rows could not be compared with the chart: \(problem)." + lost
         }
+        if rowsDisagree.isEmpty, !rowsAnswered.isEmpty, check == .finished {
+            return "You settled every row that differed from its written instructions."
+        }
         switch check {
         case .noRows: return nil
         case .unavailable: return "Written rows not checked on this iPhone."
         case .stopped where rowsChecked < rowsTotal:
-            let disagree = rowsDisagree.isEmpty ? "" : " " + Self.disagreeSentence(rowsDisagree)
             return "Written rows checked up to row \(rowsChecked); \(rowsChecked + 1)–\(rowsTotal) not checked." + disagree
-        case .stopped: return rowsDisagree.isEmpty ? nil : Self.disagreeSentence(rowsDisagree)  // stopped after the last row: nothing unchecked
-        case .finished: return rowsDisagree.isEmpty ? nil : Self.disagreeSentence(rowsDisagree)
+        case .stopped: return rowsDisagree.isEmpty ? nil : Self.disagreeSentence(rowsDisagree, settled: !rowsAnswered.isEmpty)  // stopped after the last row: nothing unchecked
+        case .finished: return rowsDisagree.isEmpty ? nil : Self.disagreeSentence(rowsDisagree, settled: !rowsAnswered.isEmpty)
         }
     }
 
     /// "Rows 12, 40 and 41 disagree with the chart. The chart is as drawn; check those rows against the PDF."
-    static func disagreeSentence(_ rows: [Int]) -> String {
+    /// `settled`: the maker took other rows as written, so not all of the chart is as drawn.
+    static func disagreeSentence(_ rows: [Int], settled: Bool = false) -> String {
         let list: String
         switch rows.count {
         case 1: list = "Row \(rows[0]) disagrees"
         case 2: list = "Rows \(rows[0]) and \(rows[1]) disagree"
         default: list = "Rows " + rows.dropLast().map(String.init).joined(separator: ", ") + " and \(rows[rows.count - 1]) disagree"
+        }
+        if settled {
+            return "\(list) with the chart. " + (rows.count == 1 ? "It was left as drawn; check it against the PDF." : "They were left as drawn; check them against the PDF.")
         }
         return "\(list) with the chart. The chart is as drawn; check those rows against the PDF."
     }

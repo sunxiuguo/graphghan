@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 
 from .chartdoc import CODE_RE
-from .importers import page_texts
+from .importers import _spare_code, page_texts
 from .prose import SCHEMA_ID
 
 ROW_LINE = re.compile(r"^\s*(?:Row|ROW|R)\s*\.?\s*\d+\b")
@@ -111,16 +111,34 @@ def _row_blocks(text: str) -> list[str]:
     return blocks
 
 
-def _clean_runs(runs, key: dict[str, str] | None) -> list[list]:
+def _row_number(block: str) -> int:
+    """The number a block's own head prints, for a row the model gave no answer about."""
+    return int(re.search(r"\d+", block)[0])
+
+
+def _code_for(word: str, codes: dict[str, str]) -> str:
+    """The code a printed word stands for, the same one all through the document. `codes` holds the
+    answers so far, by the word in lower case: two words never share a code (`c1` and `c2`, `White` and
+    `Whisper`), because rows of two colours read as one still add up."""
+    known = codes.get(word.lower())
+    if known:
+        return known
+    taken = {c.lower() for c in codes.values()}
+    short = word if CODE_RE.match(word) else re.sub(r"[^A-Za-z]", "", word)[:3]
+    code = short if short and short.lower() not in taken else _spare_code(taken)
+    codes[word.lower()] = code
+    return code
+
+
+def _clean_runs(runs, codes: dict[str, str]) -> list[list]:
+    """The model's runs as `[code, count]`, chains dropped. `codes` is the document's table: the key's
+    codes and names to start with, and every other word as it turns up."""
     out: list[list] = []
     for r in runs:
-        code = str(r.code).strip()
-        if code.lower() in NOT_A_RUN or int(r.count) <= 0:
+        word = str(r.code).strip()
+        if word.lower() in NOT_A_RUN or int(r.count) <= 0:
             continue
-        if key:
-            code = key.get(code.lower(), key.get(code, code))
-        if not CODE_RE.match(code):
-            code = re.sub(r"[^A-Za-z]", "", code)[:3] or "X"
+        code = _code_for(word, codes)
         if out and out[-1][0] == code:
             out[-1][1] += int(r.count)
         else:
@@ -128,7 +146,7 @@ def _clean_runs(runs, key: dict[str, str] | None) -> list[list]:
     return out
 
 
-async def _read_rows(texts: list[str], key: dict[str, str] | None, progress=None) -> list[dict]:
+async def _read_rows(texts: list[str], codes: dict[str, str], progress=None) -> list[dict]:
     fm, WrittenRow, _ = _schemas()
     instructions = (
         "You transcribe one written crochet row into structured data exactly as printed. "
@@ -141,9 +159,15 @@ async def _read_rows(texts: list[str], key: dict[str, str] | None, progress=None
             try:
                 got = await session.respond("Transcribe this row:\n" + block, generating=WrittenRow)
             except Exception as e:  # a refusal or a decode failure on one row must not lose the rest
-                rows.append({"row": 0, "page": page_no, "text": block, "runs": [], "error": str(e)[:200]})
+                lost = {"row": _row_number(block), "page": page_no, "text": block, "runs": []}
+                rows.append({**lost, "error": str(e)[:200]})
                 continue
-            entry = {"row": int(got.row), "page": page_no, "text": block, "runs": _clean_runs(got.runs, key)}
+            entry = {
+                "row": int(got.row),
+                "page": page_no,
+                "text": block,
+                "runs": _clean_runs(got.runs, codes),
+            }
             if int(got.total) > 0:
                 entry["total"] = int(got.total)
             rows.append(entry)
@@ -213,8 +237,10 @@ def prose_from_pdf(pdf_path: str | Path, progress=None) -> dict:
 
     async def main():
         doc = await _read_front(texts)
-        key = {p["key_label"].lower(): p["code"] for p in doc.get("palette", []) if p.get("key_label")}
-        rows = await _read_rows(texts, key or None, progress)
+        palette = doc.get("palette", [])
+        codes = {p["code"].lower(): p["code"] for p in palette}
+        codes |= {p["key_label"].lower(): p["code"] for p in palette if p.get("key_label")}
+        rows = await _read_rows(texts, codes, progress)
         if rows:
             doc["written_rows"] = rows
         doc.setdefault("uncertain", []).append(

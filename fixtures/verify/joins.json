@@ -1,0 +1,946 @@
+{
+  "cases": [
+    {
+      "name": "one piece and no steps",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [],
+      "findings": [],
+      "not_checked": []
+    },
+    {
+      "name": "several pieces and no steps",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [],
+      "findings": ["join.none"],
+      "not_checked": ["join.seams", "join.fit"]
+    },
+    {
+      "name": "one piece made twice and no steps",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"], "make": 2}
+      ],
+      "assembly": [],
+      "findings": ["join.none"],
+      "not_checked": ["join.seams", "join.fit"]
+    },
+    {
+      "name": "a step that says nothing",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Pages 3 to 4", "pages": [3, 4]}
+      ],
+      "findings": [],
+      "not_checked": ["join.seams", "join.fit"],
+      "pages": "pages 3 to 4"
+    },
+    {
+      "name": "only the silent step's pages are named",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "pages": [3], "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]},
+        {"title": "Finish", "pages": [5, 7]}
+      ],
+      "findings": [],
+      "not_checked": ["join.seams", "join.fit"],
+      "pages": "pages 5 and 7"
+    },
+    {
+      "name": "stitch for stitch",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "a row too few",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[11, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"],
+      "where": [0, 0]
+    },
+    {
+      "name": "the second join of the second step",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]},
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "first"}], "b": [{"piece": "panel", "edge": "first", "from": 1, "to": 6}], "match": "stitch"}, {"a": [{"piece": "strip", "edge": "last"}], "b": [{"piece": "panel", "edge": "last", "from": 1, "to": 5}], "match": "stitch"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"],
+      "where": [1, 1]
+    },
+    {
+      "name": "several stretches on one side",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 8]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 28, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}, {"piece": "panel", "edge": "first"}, {"piece": "panel", "edge": "right"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "a face is not counted",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "face", "from": 1, "to": 10}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.fit"]
+    },
+    {
+      "name": "a slope of one stitch a row is counted",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[1, 4, 8], [1, 3, 9], [1, 2, 10], [1, 1, 11], [1, 0, 12]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "an edge that steps by several stitches is not counted",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[2, 4, 8], [3, 0, 8]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 4, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.fit"]
+    },
+    {
+      "name": "but its other side is",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[2, 4, 8], [3, 0, 8]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 4, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "right"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "and so is the part below the step",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[2, 4, 8], [3, 0, 8]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 2, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left", "from": 1, "to": 2}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "a written side whose rows grow by one is counted",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[4, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 1, 6], [2, 2, 7], [3, 3, 8]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "one whose rows grow by two is not",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[4, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 1, 6], [2, 2, 8], [3, 3, 10]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.fit"]
+    },
+    {
+      "name": "a written piece without counts",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[5, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 1, 6], [2, 4, null]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}, {"a": [{"piece": "strip", "edge": "last"}], "b": [{"piece": "panel", "edge": "last"}], "match": "stitch"}, {"a": [{"piece": "strip", "edge": "right"}], "b": [{"piece": "panel", "edge": "right"}], "match": "length"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.count", "join.length", "join.fit"]
+    },
+    {
+      "name": "its first row states one",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[5, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 1, 6], [2, 4, null]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "first"}], "b": [{"piece": "panel", "edge": "first"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "an open-ended piece has no length",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[5, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 1, 6], [2, null, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}, {"a": [{"piece": "strip", "edge": "right"}], "b": [{"piece": "panel", "edge": "right"}], "match": "length"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.length", "join.fit"]
+    },
+    {
+      "name": "nor a row nobody can look for",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[5, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 1, 6], [2, null, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left", "from": 1, "to": 90}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.place", "join.count", "join.fit"]
+    },
+    {
+      "name": "a piece worked in rounds",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[5, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "not_rows": true, "gauge": null}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left", "from": 1, "to": 3}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.place", "join.count", "join.fit"]
+    },
+    {
+      "name": "the pattern doesn't say how",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left", "from": 1, "to": 3}]}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.length", "join.fit"]
+    },
+    {
+      "name": "lengths that agree",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[23, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"],
+      "lengths": [10.0, 11.5]
+    },
+    {
+      "name": "a length too long",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[24, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": ["join.length"],
+      "not_checked": ["join.fit"],
+      "lengths": [10.0, 12.0]
+    },
+    {
+      "name": "a length too short",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[20, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 24, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": ["join.length"],
+      "not_checked": ["join.fit"],
+      "lengths": [12.0, 10.0]
+    },
+    {
+      "name": "the same rows at another gauge",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[20, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 30, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": ["join.length"],
+      "not_checked": ["join.fit"],
+      "lengths": [6.6667, 10.0]
+    },
+    {
+      "name": "inches against centimetres",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[20, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20.32, 4, "in"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"],
+      "lengths": [10.0, 10.0]
+    },
+    {
+      "name": "row ends are longer than stitches",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[20, 0, 24]], "gauge": [24, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "first"}], "match": "length"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"],
+      "lengths": [10.0, 10.0]
+    },
+    {
+      "name": "a slope is longer than its rows",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[1, 20, 30], [1, 19, 30], [1, 18, 30], [1, 17, 30], [1, 16, 30], [1, 15, 30], [1, 14, 30], [1, 13, 30], [1, 12, 30], [1, 11, 30], [1, 10, 30], [1, 9, 30], [1, 8, 30], [1, 7, 30], [1, 6, 30], [1, 5, 30], [1, 4, 30], [1, 3, 30], [1, 2, 30], [1, 1, 30]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": ["join.length"],
+      "not_checked": ["join.fit"],
+      "lengths": [10.0, 13.935]
+    },
+    {
+      "name": "a written slope is shared by both sides",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[5, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 1, 6], [2, 2, 8], [3, 3, 10]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left", "from": 1, "to": 3}], "match": "length"}]}
+      ],
+      "findings": ["join.length"],
+      "not_checked": ["join.fit"],
+      "lengths": [1.9142, 1.5]
+    },
+    {
+      "name": "no gauge",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[20, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 40, 6]], "gauge": null}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.length", "join.fit"]
+    },
+    {
+      "name": "eased by length",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[40, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length", "fit": "eased"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.length", "join.fit"]
+    },
+    {
+      "name": "eased stitch for stitch still has to count",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[40, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch", "fit": "eased"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "adjusted until it fits",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[40, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch", "fit": "adjusted"}, {"a": [{"piece": "strip", "edge": "right"}], "b": [{"piece": "panel", "edge": "right"}], "match": "length", "fit": "adjusted"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.length", "join.fit"]
+    },
+    {
+      "name": "held by a ring",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[40, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "first"}], "b": [{"piece": "panel", "edge": "face", "from": 3, "to": 3}], "hardware": true}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "a row past the end",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[77, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "first"}], "b": [{"piece": "panel", "edge": "face", "from": 120, "to": 125}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"],
+      "where": [0, 0]
+    },
+    {
+      "name": "a ring on a row past the end",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[77, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "first"}], "b": [{"piece": "panel", "edge": "face", "from": 120}], "hardware": true}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"]
+    },
+    {
+      "name": "a stitch past the end of its row",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[1, 4, 8], [1, 3, 9], [1, 2, 10], [1, 1, 11], [1, 0, 12]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "face", "from": 1, "to": 5, "from_stitch": 5, "to_stitch": 12}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"]
+    },
+    {
+      "name": "a slant whose end is wrong and whose start nobody counted",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "entries": [[1, 1, null], [2, 5, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "face", "from": 1, "to": 2, "from_stitch": 1, "to_stitch": 7}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"],
+      "says": "stitch 7 of row 2, but Panel has 6 stitches"
+    },
+    {
+      "name": "a slant whose start is wrong and whose end is past what is written",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "entries": [[1, 1, 5], [2, null, null]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "face", "from": 1, "to": 3, "from_stitch": 6}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"],
+      "says": "stitch 6 of row 1, but Panel has 5 stitches"
+    },
+    {
+      "name": "a slant that fits its rows",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[1, 4, 8], [1, 3, 9], [1, 2, 10], [1, 1, 11], [1, 0, 12]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "face", "from": 1, "to": 5, "from_stitch": 4, "to_stitch": 12}]}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.length", "join.fit"]
+    },
+    {
+      "name": "a stitch past the foundation",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[1, 4, 8], [1, 3, 9], [1, 2, 10], [1, 1, 11], [1, 0, 12]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "first", "from": 1, "to": 5}], "b": [{"piece": "panel", "edge": "first", "from": 1, "to": 5}], "match": "stitch"}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"]
+    },
+    {
+      "name": "a piece nothing joins",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strap", "title": "Strap", "entries": [[1, 90, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.fit"],
+      "loose": ["Strap"]
+    },
+    {
+      "name": "not when a step is silent",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strap", "title": "Strap", "entries": [[1, 90, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]},
+        {"title": "Finish"}
+      ],
+      "findings": [],
+      "not_checked": ["join.seams", "join.fit"]
+    },
+    {
+      "name": "a piece joined only to itself",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strap", "title": "Strap", "entries": [[1, 90, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}, {"a": [{"piece": "strap", "edge": "last"}], "b": [{"piece": "strap", "edge": "face", "from": 3}]}]}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.length", "join.fit"],
+      "loose": ["Strap"]
+    },
+    {
+      "name": "steps that join no crochet",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Line it", "joins": []}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "a join with no copy joins every copy",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "fin", "title": "Fin", "make": 2, "entries": [[1, 4, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "fin", "edge": "first"}], "b": [{"piece": "panel", "edge": "face", "from": 2}]}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.length", "join.fit"]
+    },
+    {
+      "name": "a copy nothing joins",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "fin", "title": "Fin", "make": 2, "entries": [[1, 4, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "fin", "edge": "first", "copy": 1}], "b": [{"piece": "panel", "edge": "face", "from": 2}]}]}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.length", "join.fit"],
+      "loose": ["Fin 2"]
+    },
+    {
+      "name": "each copy joined on its own",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "fin", "title": "Fin", "make": 2, "entries": [[1, 4, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "fin", "edge": "first", "copy": 1}], "b": [{"piece": "panel", "edge": "face", "from": 2}]}, {"a": [{"piece": "fin", "edge": "first", "copy": 2}], "b": [{"piece": "panel", "edge": "face", "from": 8}]}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.length", "join.fit"]
+    },
+    {
+      "name": "motifs joined to each other",
+      "pieces": [
+        {"id": "motif", "title": "Motif", "make": 20, "spans": [[8, 0, 8]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "motif", "edge": "left"}], "b": [{"piece": "motif", "edge": "right"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "a million copies",
+      "pieces": [
+        {"id": "motif", "title": "Motif", "make": 1000000, "spans": [[8, 0, 8]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "motif", "edge": "left", "copy": 1}], "b": [{"piece": "motif", "edge": "right", "copy": 2}], "match": "stitch"}]}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.fit"],
+      "loose": ["999998 of Motif"]
+    },
+    {
+      "name": "a bag, given its joins",
+      "pieces": [
+        {"id": "front", "title": "Front panel", "spans": [[1, 8, 22], [1, 7, 23], [1, 6, 24], [1, 5, 25], [1, 4, 26], [1, 3, 27], [1, 2, 28], [1, 1, 29], [61, 0, 29], [1, 1, 28], [1, 2, 27], [1, 3, 26], [1, 4, 25], [1, 5, 24], [1, 6, 23], [1, 7, 22], [1, 8, 21]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "back", "title": "Back panel", "spans": [[1, 8, 22], [1, 7, 23], [1, 6, 24], [1, 5, 25], [1, 4, 26], [1, 3, 27], [1, 2, 28], [1, 1, 29], [61, 0, 29], [1, 1, 28], [1, 2, 27], [1, 3, 26], [1, 4, 25], [1, 5, 24], [1, 6, 23], [1, 7, 22], [1, 8, 21]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "side", "title": "Side panel", "entries": [[1, 26, 6], [27, 86, 6], [87, 104, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "fin", "title": "Side fin", "make": 2, "entries": [[1, 1, 14], [2, 14, null]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "tail", "title": "Tail", "make": 1, "entries": [[1, 1, 4], [2, 10, null]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strap", "title": "Strap", "entries": [[1, null, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew the body", "pages": [13], "joins": [{"a": [{"piece": "side", "edge": "left"}], "b": [{"piece": "front", "edge": "left"}, {"piece": "front", "edge": "first"}, {"piece": "front", "edge": "right", "from": 1, "to": 8}], "match": "stitch", "fit": "adjusted"}, {"a": [{"piece": "side", "edge": "right"}], "b": [{"piece": "back", "edge": "left"}, {"piece": "back", "edge": "first"}, {"piece": "back", "edge": "right", "from": 1, "to": 8}], "match": "stitch", "fit": "adjusted"}]},
+        {"title": "Put the zipper in", "pages": [15], "joins": []},
+        {"title": "Put the strap on", "pages": [14], "joins": [{"a": [{"piece": "strap", "edge": "first"}], "b": [{"piece": "side", "edge": "face", "from": 100}], "hardware": true}, {"a": [{"piece": "strap", "edge": "last"}], "b": [{"piece": "strap", "edge": "face"}]}]},
+        {"title": "Sew the fins on", "pages": [16], "joins": [{"a": [{"piece": "fin", "edge": "left", "copy": 1}], "b": [{"piece": "front", "edge": "face", "from": 36, "to": 50, "from_stitch": 5, "to_stitch": 13}]}, {"a": [{"piece": "fin", "edge": "left", "copy": 2}], "b": [{"piece": "back", "edge": "face", "from": 36, "to": 50, "from_stitch": 5, "to_stitch": 13}]}]},
+        {"title": "Sew the tail on", "pages": [16], "joins": [{"a": [{"piece": "tail", "edge": "left", "from": 1, "to": 7}, {"piece": "tail", "edge": "right", "from": 1, "to": 7}], "b": [{"piece": "front", "edge": "left", "from": 75, "to": 77}, {"piece": "back", "edge": "left", "from": 75, "to": 77}]}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.length", "join.length", "join.length", "join.fit"]
+    },
+    {
+      "name": "the bag with a fin on row 120",
+      "pieces": [
+        {"id": "front", "title": "Front panel", "spans": [[1, 8, 22], [1, 7, 23], [1, 6, 24], [1, 5, 25], [1, 4, 26], [1, 3, 27], [1, 2, 28], [1, 1, 29], [61, 0, 29], [1, 1, 28], [1, 2, 27], [1, 3, 26], [1, 4, 25], [1, 5, 24], [1, 6, 23], [1, 7, 22], [1, 8, 21]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "back", "title": "Back panel", "spans": [[1, 8, 22], [1, 7, 23], [1, 6, 24], [1, 5, 25], [1, 4, 26], [1, 3, 27], [1, 2, 28], [1, 1, 29], [61, 0, 29], [1, 1, 28], [1, 2, 27], [1, 3, 26], [1, 4, 25], [1, 5, 24], [1, 6, 23], [1, 7, 22], [1, 8, 21]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "side", "title": "Side panel", "entries": [[1, 26, 6], [27, 86, 6], [87, 104, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "fin", "title": "Side fin", "make": 2, "entries": [[1, 1, 14], [2, 14, null]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "tail", "title": "Tail", "make": 1, "entries": [[1, 1, 4], [2, 10, null]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strap", "title": "Strap", "entries": [[1, null, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew the body", "pages": [13], "joins": [{"a": [{"piece": "side", "edge": "left"}], "b": [{"piece": "front", "edge": "left"}, {"piece": "front", "edge": "first"}, {"piece": "front", "edge": "right", "from": 1, "to": 8}], "match": "stitch", "fit": "adjusted"}, {"a": [{"piece": "side", "edge": "right"}], "b": [{"piece": "back", "edge": "left"}, {"piece": "back", "edge": "first"}, {"piece": "back", "edge": "right", "from": 1, "to": 8}], "match": "stitch", "fit": "adjusted"}]},
+        {"title": "Put the zipper in", "pages": [15], "joins": []},
+        {"title": "Put the strap on", "pages": [14], "joins": [{"a": [{"piece": "strap", "edge": "first"}], "b": [{"piece": "side", "edge": "face", "from": 100}], "hardware": true}, {"a": [{"piece": "strap", "edge": "last"}], "b": [{"piece": "strap", "edge": "face"}]}]},
+        {"title": "Sew the fins on", "pages": [16], "joins": [{"a": [{"piece": "fin", "edge": "left", "copy": 1}], "b": [{"piece": "front", "edge": "face", "from": 120, "to": 134, "from_stitch": 5, "to_stitch": 13}]}, {"a": [{"piece": "fin", "edge": "left", "copy": 2}], "b": [{"piece": "back", "edge": "face", "from": 36, "to": 50, "from_stitch": 5, "to_stitch": 13}]}]},
+        {"title": "Sew the tail on", "pages": [16], "joins": [{"a": [{"piece": "tail", "edge": "left", "from": 1, "to": 7}, {"piece": "tail", "edge": "right", "from": 1, "to": 7}], "b": [{"piece": "front", "edge": "left", "from": 75, "to": 77}, {"piece": "back", "edge": "left", "from": 75, "to": 77}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.count", "join.length", "join.length", "join.length", "join.apart", "join.fit"],
+      "where": [3, 0]
+    },
+    {
+      "name": "exactly 15% longer at 16 rows to 4 inches",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[23, 0, 20]], "gauge": [14, 16, 4, "in"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [14, 16, 4, "in"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "and at twice the size",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[46, 0, 20]], "gauge": [14, 16, 4, "in"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 40, 6]], "gauge": [14, 16, 4, "in"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "one row more than that",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[24, 0, 20]], "gauge": [14, 16, 4, "in"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 20, 6]], "gauge": [14, 16, 4, "in"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": ["join.length"],
+      "not_checked": ["join.fit"],
+      "says": "5 in, but on Panel it is about 6 in"
+    },
+    {
+      "name": "an edge that steps by two is not counted",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[2, 2, 8], [3, 0, 8]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 4, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.fit"]
+    },
+    {
+      "name": "a stitch past the last row's",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[4, 0, 10], [1, 3, 7]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "first", "from": 1, "to": 6}], "b": [{"piece": "panel", "edge": "last", "from": 1, "to": 6}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"],
+      "says": "stitch 6 of row 5, but Panel has 4 stitches"
+    },
+    {
+      "name": "a slant that ends in the last row",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[4, 0, 10], [1, 3, 7]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "face", "from": 2, "to_stitch": 5}]}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"],
+      "says": "stitch 5 of row 5"
+    },
+    {
+      "name": "a misplaced join leaves loose pieces unsaid",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strap", "title": "Strap", "entries": [[1, 9, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left", "from": 1, "to": 11}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.place"],
+      "not_checked": ["join.apart", "join.fit"]
+    },
+    {
+      "name": "every silent step's pages are named",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "One", "pages": [3]},
+        {"title": "Two", "pages": [5]}
+      ],
+      "findings": [],
+      "not_checked": ["join.seams", "join.fit"],
+      "pages": "pages 3 and 5"
+    },
+    {
+      "name": "a pair of slippers",
+      "pieces": [
+        {"id": "sole", "title": "Sole", "make": 2, "spans": [[10, 0, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "upper", "title": "Upper", "make": 2, "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "sole", "edge": "left", "copy": 1}], "b": [{"piece": "upper", "edge": "left", "copy": 1}], "match": "stitch"}, {"a": [{"piece": "sole", "edge": "left", "copy": 2}], "b": [{"piece": "upper", "edge": "left", "copy": 2}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "one slipper of the pair",
+      "pieces": [
+        {"id": "sole", "title": "Sole", "make": 2, "spans": [[10, 0, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "upper", "title": "Upper", "make": 2, "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "sole", "edge": "left", "copy": 1}], "b": [{"piece": "upper", "edge": "left", "copy": 1}], "match": "stitch"}]}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.fit"],
+      "loose": ["Sole 2 and Upper 2"]
+    },
+    {
+      "name": "the smaller group is the loose one",
+      "pieces": [
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "belt", "title": "Belt", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "panel", "edge": "left"}], "b": [{"piece": "belt", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.fit"],
+      "loose": ["Nothing joins Strip to"]
+    },
+    {
+      "name": "of two alike the first is the rest",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "panel", "edge": "left"}], "b": [{"piece": "panel", "edge": "right"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.fit"],
+      "loose": ["Nothing joins Strip to"]
+    },
+    {
+      "name": "two pieces on one side",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "belt", "title": "Belt", "entries": [[1, 4, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}, {"piece": "belt", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"],
+      "says": "Strip and Belt have 9 there and Panel has 10"
+    },
+    {
+      "name": "a count names the copy",
+      "pieces": [
+        {"id": "sole", "title": "Sole", "make": 2, "spans": [[10, 0, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "upper", "title": "Upper", "make": 2, "entries": [[1, 10, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "sole", "edge": "left", "copy": 1}], "b": [{"piece": "upper", "edge": "left", "copy": 1}], "match": "stitch"}, {"a": [{"piece": "sole", "edge": "left", "copy": 2}], "b": [{"piece": "upper", "edge": "left", "from": 1, "to": 9, "copy": 2}], "match": "stitch"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"],
+      "where": [0, 1],
+      "says": "Sole 2 has 10 there and Upper 2 has 9"
+    },
+    {
+      "name": "an open-ended piece as far as it is written",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[3, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 3, 6], [4, null, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left", "from": 1, "to": 3}], "b": [{"piece": "panel", "edge": "left"}], "match": "stitch"}, {"a": [{"piece": "strip", "edge": "first"}], "b": [{"piece": "panel", "edge": "first", "from": 1, "to": 6}], "match": "stitch"}, {"a": [{"piece": "strip", "edge": "right", "from": 1, "to": 4}], "b": [{"piece": "panel", "edge": "right"}], "match": "length"}]}
+      ],
+      "findings": ["join.length"],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "its last row is nowhere",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[3, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 3, 6], [4, null, 6]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "last"}], "b": [{"piece": "panel", "edge": "last", "from": 1, "to": 6}], "match": "stitch"}]}
+      ],
+      "findings": [],
+      "not_checked": ["join.count", "join.fit"]
+    },
+    {
+      "name": "whole numbers written as decimals",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[5, 0, 20]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "strip", "title": "Strip", "entries": [[1, 5, 6]], "gauge": [20, 20, 10, "cm"], "make": 2}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left", "from": 1.0, "to": 5.0, "copy": 1.0}], "b": [{"piece": "panel", "edge": "left", "from": 1.0, "to": 4.0}], "match": "stitch"}, {"a": [{"piece": "strip", "edge": "first", "copy": 2.0}], "b": [{"piece": "panel", "edge": "face", "from": 2.0, "to": 3.0, "from_stitch": 1.0, "to_stitch": 20.0}]}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.length", "join.fit"]
+    },
+    {
+      "name": "one piece and a step to finish it",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 20]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Weave in the ends"}
+      ],
+      "findings": [],
+      "not_checked": []
+    },
+    {
+      "name": "one piece sewn to itself",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[10, 0, 12]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "panel", "edge": "first"}], "b": [{"piece": "panel", "edge": "last", "from": 1, "to": 11}], "match": "stitch"}]}
+      ],
+      "findings": ["join.count"],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "one piece made four times",
+      "pieces": [
+        {"id": "panel", "title": "Panel", "spans": [[4, 0, 4]], "gauge": [20, 20, 10, "cm"], "make": 4}
+      ],
+      "assembly": [],
+      "findings": ["join.none"],
+      "not_checked": ["join.seams", "join.fit"],
+      "says": "Panel 4 times"
+    },
+    {
+      "name": "one row in a hundred past 15%",
+      "pieces": [
+        {"id": "strip", "title": "Strip", "entries": [[1, 100, 6]], "gauge": [20, 20, 10, "cm"]},
+        {"id": "panel", "title": "Panel", "spans": [[116, 0, 20]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Sew", "joins": [{"a": [{"piece": "strip", "edge": "left"}], "b": [{"piece": "panel", "edge": "left"}], "match": "length"}]}
+      ],
+      "findings": ["join.length"],
+      "not_checked": ["join.fit"]
+    },
+    {
+      "name": "two motifs each folded on its own",
+      "pieces": [
+        {"id": "motif", "title": "Motif", "make": 2, "spans": [[8, 0, 8]], "gauge": [20, 20, 10, "cm"]}
+      ],
+      "assembly": [
+        {"title": "Fold", "joins": [{"a": [{"piece": "motif", "edge": "left", "copy": 1}], "b": [{"piece": "motif", "edge": "right", "copy": 1}], "match": "stitch"}, {"a": [{"piece": "motif", "edge": "left", "copy": 2}], "b": [{"piece": "motif", "edge": "right", "copy": 2}], "match": "stitch"}]}
+      ],
+      "findings": ["join.apart"],
+      "not_checked": ["join.fit"],
+      "loose": ["Motif 2"]
+    }
+  ]
+}

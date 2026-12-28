@@ -23,8 +23,10 @@ Bundle id `com.tylervick.graphghan`, App Group `group.com.tylervick.graphghan`, 
   - `Network/` — HTTP client and response handling
   - `Services/` — `ProjectService`, through which every project mutation goes, and
     `BundleImporter`, through which an opened `.graphghan` file goes
-  - `Patterns/` — Patterns tab with pattern browser and chart detail
-  - `Projects/` — Projects tab with project list and detail
+  - `Patterns/` — Patterns tab with pattern browser and chart detail; its "Worth checking" card lists
+    where a pattern contradicts itself (GraphghanCore's `Agreement`, #265)
+  - `Projects/` — Projects tab with project list and detail; the assembly section says what is wrong with
+    how the pieces join and which seams nobody checked (GraphghanCore's `Joins`, #271)
   - `Work/` — full-screen Work screen
   - `UI/` — shared components (card, chip, banner, button styles), the type ramp (`Typography.swift`), preview images
 - `Shared/` — compiles into the app and the widget: the color tokens (`Tokens.xcassets`, `Theme.swift`), yarn surfaces, Live Activity views and intents
@@ -90,8 +92,11 @@ port of the Python `rasterchart.py` held to its answers on the images under `fix
 (`GridChart`), and the written rows, when the pages have them and the iPhone has the model, are
 then read as the check underneath the chart on the sheet, with Skip; "Add to library" before the
 check ends saves it as stopped. The outcome is `ext.graphghan.import` on the chart (spec §6.3:
-`check`, `rows_checked`, `rows_total`, `rows_disagree`, `problem`) and the detail screen's sentence
-(`ImportRecord.sentence`). The real pattern PDFs (`fixtures/import/real/`, on the mini only) read to
+docs/chart-format.md §What an import records) and the detail screen's sentence
+(`ImportRecord.sentence`). The comparison is `Evidence.compare`, the Python `evidence.py` held to
+the same cases (`fixtures/verify/evidence.json`). Each row that differs is a card on the sheet, as
+drawn and as written (`RowQuestionsSection`, `ChartQuestions`); a row taken as written goes into the
+chart before it is saved, a skipped one stays in the record and on the pattern's page (#264). The real pattern PDFs (`fixtures/import/real/`, on the mini only) read to
 the Python's pinned hashes in `PDFImportRealTests`, which skips a file that is absent. The grid
 reader walks every pixel, so `Packages/GraphghanCore/Package.swift` optimises the package's debug
 builds too (`-O`; forty seconds a page otherwise). A PDF whose pages hold almost no text is named
@@ -220,7 +225,7 @@ in the developer portal. Nothing else does that registration.
 `.github/workflows/ci.yml`'s `ios` job runs on a pull request that touches `ios/`, `fixtures/`,
 `schema/`, or `ci.yml` itself: `mise run core-test`, `mise run script-test`, then the app's unit
 tests on the iPhone 17 simulator with snapshots in `render` mode, uploaded as the `ios-snapshots`
-artifact for eyeballing. `mise run ci-test` reproduces that last step locally (without CI's `OS=26.2`
+artifact for eyeballing. `mise run ci-test` reproduces that last step locally (without CI's `OS=27.2`
 destination pin). To re-record every snapshot reference in one run, run
 `TEST_RUNNER_GRAPHGHAN_SNAPSHOTS=record mise run test` — plain `GRAPHGHAN_SNAPSHOTS=record` has no
 effect, because `mise run test` drives `xcodebuild`, which only forwards `TEST_RUNNER_`-prefixed

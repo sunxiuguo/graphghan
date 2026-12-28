@@ -30,11 +30,112 @@
                 "properties": {
                     "label": {"type": "string"},
                     "from": {"type": "integer", "minimum": 1},
-                    "to": {"type": "integer", "minimum": 1},
+                    "to": {"type": "integer", "minimum": 1, "maximum": 1000000},
                     "text": {"type": "string"},
-                    "count": {"type": "integer", "minimum": 1},
+                    "count": {"type": "integer", "minimum": 1, "maximum": 1000000},
                     "code": {"type": "string", "pattern": "^[A-Za-z]{1,3}$"},
                     "repeat": {"type": "string", "minLength": 1}
+                }
+            }
+        },
+        "gauge": {
+            "type": "object",
+            "required": [
+                "stitches",
+                "rows",
+                "over"
+            ],
+            "properties": {
+                "stitches": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "rows": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "over": {
+                    "type": "object",
+                    "required": [
+                        "value",
+                        "unit"
+                    ],
+                    "properties": {
+                        "value": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "unit": {
+                            "enum": [
+                                "in",
+                                "cm"
+                            ]
+                        }
+                    }
+                },
+                "stitch": {
+                    "type": "string"
+                },
+                "hook": {
+                    "type": "string"
+                },
+                "yarn_weight": {
+                    "type": "string"
+                },
+                "unit": {
+                    "enum": [
+                        "stitches",
+                        "tiles",
+                        "repeats",
+                        "rounds"
+                    ]
+                },
+                "stitch_name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "terms": {
+                    "enum": [
+                        "US",
+                        "UK"
+                    ]
+                },
+                "terms_also": {
+                    "enum": [
+                        "US",
+                        "UK"
+                    ]
+                },
+                "boundary": {
+                    "type": "object",
+                    "required": [
+                        "kind",
+                        "chain"
+                    ],
+                    "properties": {
+                        "kind": {
+                            "enum": [
+                                "turn",
+                                "join",
+                                "rejoin",
+                                "spiral",
+                                "return"
+                            ]
+                        },
+                        "chain": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "counts_as_stitch": {
+                            "type": "boolean"
+                        },
+                        "color": {
+                            "enum": [
+                                "next",
+                                "current"
+                            ]
+                        }
+                    }
                 }
             }
         },

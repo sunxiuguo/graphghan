@@ -119,7 +119,7 @@ import Testing
             _ = try PatternBundle.read(data)
             Issue.record("expected a refusal")
         } catch let error as BundleError {
-            guard case .invalidChart(let named, _) = error else { Issue.record("got \(error)"); return }
+            guard case .invalidChart(let named, _, _) = error else { Issue.record("got \(error)"); return }
             #expect(named == path)
             #expect(error.message.contains(path))
         }
@@ -250,12 +250,27 @@ import Testing
         .badArchive(.unsafeName("../x")), .badArchive(.corrupt("a")), .badArchive(.entryTooLarge("a", 1)),
         .badArchive(.duplicateName("a")),
         .noManifest, .badManifest("x"), .unsupportedManifestSchema(2), .badPatternID("X"),
-        .noCharts, .duplicateChartPath("p"), .missingFile("p"), .unusablePath("p"),
-        .invalidChart(path: "p", reason: "r"), .chartIDMismatch(path: "p", expected: "a", found: "b"),
+        .noCharts, .duplicateChartPath("p"), .defaultCharts(0), .defaultCharts(2), .badPieceID(piece: "X"), .missingFile("p"), .unusablePath("p"),
+        .invalidChart(path: "p", reason: "r", code: "form.rows"), .chartIDMismatch(path: "p", expected: "a", found: "b"),
     ])
     func everyRefusalHasASentence(error: BundleError) {
         #expect(!error.message.isEmpty)
         #expect(error.message.hasSuffix("."))
+        #expect(error.code.hasPrefix("form."))
+    }
+
+    /// Without this the pattern opens, and the maker meets the problem at the first stitch (#265).
+    @Test func aChartWhosePassesMissAStitchIsRefusedAtOpening() throws {
+        let path = "charts/final-sc/chart.json"
+        let url = VerifyFixturesTests.directory.appendingPathComponent("passes-one-missing.chart.json")
+        let data = try Self.rebuilt(replacing: [path: Data(contentsOf: url)])
+        do {
+            _ = try PatternBundle.read(data)
+            Issue.record("expected a refusal")
+        } catch let error as BundleError {
+            #expect(error.code == "work.cover")
+            #expect(error.message == "This pattern's chart \(path) isn't usable: its working order misses 14 of the 14 stitches in one row.")
+        }
     }
 
     // MARK: the index projection

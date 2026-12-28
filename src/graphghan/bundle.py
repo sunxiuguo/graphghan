@@ -25,7 +25,7 @@ import json
 import zipfile
 from pathlib import Path
 
-from .manifest import manifest, published_docs
+from .manifest import manifest, shippable_docs
 
 #: The earliest instant a zip entry can carry, used for every entry and for the manifest's
 #: `updated` so the two agree about a bundle having no build time.
@@ -45,7 +45,7 @@ def bundle_files(pattern_dir: str | Path) -> dict[str, bytes]:
     dist = d / "dist"
     if not (dist / "chart.json").exists():
         raise FileNotFoundError(f"no committed chart at {dist / 'chart.json'}; run 'graphghan render' first")
-    doc = manifest(published_docs(d), BUNDLE_UPDATED)
+    doc = manifest(shippable_docs(d), BUNDLE_UPDATED)
     # The manifest's paths are relative to the pattern's directory on the site, and dist/ has the
     # same shape, so one path reads both.
     wanted = [doc["preview"]]

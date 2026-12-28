@@ -1,0 +1,290 @@
+{
+  "schema": 2,
+  "pattern": {
+    "id": "minimal",
+    "title": "Minimal",
+    "version": "1.0.0",
+    "author": "graphghan fixtures",
+    "license": "MIT"
+  },
+  "chart": {
+    "id": "sha256:83ad425e7729d8851dcf5e4acc70ea3cb1473c935e1b518e336be64745e4983c",
+    "variant": "final",
+    "gauge_key": "sc",
+    "width": 14,
+    "height": 12
+  },
+  "generator": {
+    "name": "graphghan-fixtures",
+    "version": "1"
+  },
+  "palette": [
+    {
+      "code": "A",
+      "name": "Color A",
+      "hex": "#112233"
+    },
+    {
+      "code": "B",
+      "name": "Color B",
+      "hex": "#ffffff"
+    }
+  ],
+  "rows": [
+    "14A",
+    "14A",
+    "2A10B2A",
+    "2A10B2A",
+    "2A10B2A",
+    "2A10B2A",
+    "2A10B2A",
+    "2A10B2A",
+    "2A10B2A",
+    "2A10B2A",
+    "14A",
+    "14A"
+  ],
+  "gauge": {
+    "stitches": 14.0,
+    "rows": 16.0,
+    "over": {
+      "value": 4,
+      "unit": "in"
+    },
+    "stitch": "sc"
+  },
+  "technique": {
+    "type": "rows",
+    "start": "bottom",
+    "first_side": "RS",
+    "rs_direction": "rtl",
+    "turn": true
+  },
+  "instructions": [],
+  "passes": [
+    {
+      "label": "Row 1",
+      "side": "RS",
+      "direction": "rtl",
+      "runs": [
+        {
+          "code": "A",
+          "count": 14,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 2",
+      "side": "WS",
+      "direction": "ltr",
+      "runs": [
+        {
+          "code": "A",
+          "count": 14,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 3",
+      "side": "RS",
+      "direction": "rtl",
+      "runs": [
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 12
+        },
+        {
+          "code": "B",
+          "count": 10,
+          "x0": 2
+        },
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 4",
+      "side": "WS",
+      "direction": "ltr",
+      "runs": [
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 0
+        },
+        {
+          "code": "B",
+          "count": 10,
+          "x0": 2
+        },
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 12
+        }
+      ]
+    },
+    {
+      "label": "Row 5",
+      "side": "RS",
+      "direction": "rtl",
+      "runs": [
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 12
+        },
+        {
+          "code": "B",
+          "count": 10,
+          "x0": 2
+        },
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 6",
+      "side": "WS",
+      "direction": "ltr",
+      "runs": [
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 0
+        },
+        {
+          "code": "B",
+          "count": 10,
+          "x0": 2
+        },
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 12
+        }
+      ]
+    },
+    {
+      "label": "Row 7",
+      "side": "RS",
+      "direction": "rtl",
+      "runs": [
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 12
+        },
+        {
+          "code": "B",
+          "count": 10,
+          "x0": 2
+        },
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 8",
+      "side": "WS",
+      "direction": "ltr",
+      "runs": [
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 0
+        },
+        {
+          "code": "B",
+          "count": 10,
+          "x0": 2
+        },
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 12
+        }
+      ]
+    },
+    {
+      "label": "Row 9",
+      "side": "RS",
+      "direction": "rtl",
+      "runs": [
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 12
+        },
+        {
+          "code": "B",
+          "count": 10,
+          "x0": 2
+        },
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 10",
+      "side": "WS",
+      "direction": "ltr",
+      "runs": [
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 0
+        },
+        {
+          "code": "B",
+          "count": 10,
+          "x0": 2
+        },
+        {
+          "code": "A",
+          "count": 2,
+          "x0": 12
+        }
+      ]
+    },
+    {
+      "label": "Row 11",
+      "side": "RS",
+      "direction": "rtl",
+      "runs": [
+        {
+          "code": "A",
+          "count": 14,
+          "x0": 0
+        }
+      ]
+    },
+    {
+      "label": "Row 12",
+      "side": "WS",
+      "direction": "ltr",
+      "runs": [
+        {
+          "code": "A",
+          "count": 14,
+          "x0": 0
+        }
+      ]
+    }
+  ]
+}

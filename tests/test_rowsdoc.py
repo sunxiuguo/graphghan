@@ -47,9 +47,9 @@ def test_id_leaves_out_titles_and_absent_keys():
     a = doc()
     b = doc(piece={"title": "Something else"}, notes=[{"title": "", "text": "x"}])
     assert a["id"] == b["id"]
-    # an absent key is left out, never null: the same entry with "code": None is a different id
+    # A null reads as an absent key, as the Swift reader reads it, so the id is the same (#265).
     withnull = [dict(ENTRIES[1], code=None)]
-    assert rowsdoc.rows_id([ENTRIES[1]]) != rowsdoc.rows_id(withnull)
+    assert rowsdoc.rows_id([ENTRIES[1]]) == rowsdoc.rows_id(withnull)
 
 
 def test_totals():
@@ -117,3 +117,20 @@ def test_counts_are_optional_and_withhold_stitches():
     d = doc(entries)
     assert rowsdoc.validate_rows_document(d) == []
     assert rowsdoc.total_stitches(d) is None and rowsdoc.stitches_before(d, 3) is None
+
+
+def test_a_null_count_or_end_reads_as_absent():
+    d = doc()
+    d["rows"][0]["count"] = None
+    assert rowsdoc.total_stitches(d) is None
+    assert rowsdoc.stitches_before(d, 27) is None
+    open_ended = doc()
+    open_ended["rows"][2] |= {"to": None, "repeat": "until it is long enough"}
+    assert rowsdoc.stitches_before(open_ended, 30) == 29 * 6
+
+
+def test_a_whole_number_float_has_the_id_of_the_number():
+    floats = [dict(e, **{k: float(e[k]) for k in ("from", "to", "count")}) for e in ENTRIES]
+    assert rowsdoc.rows_id(floats) == rowsdoc.rows_id(ENTRIES)
+    assert rowsdoc.validate_rows_document(doc(floats)) == []
+    assert rowsdoc.pass_at(doc(floats), 3)["label"] == "R 2 - R 26 (2 of 25)"

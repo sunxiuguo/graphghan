@@ -308,14 +308,14 @@ struct PDFImporter: Sendable {
 
     /// The written rows read and compared with the chart (spec §4.2): the outcome as the record
     /// the chart carries. Cancelling stops the reader between rows; what was read is compared.
-    func check(_ reading: PDFImportReading, progress: (@Sendable (PDFImportProgress) -> Void)?) async -> ImportRecord {
-        guard case .grid(_, let total) = reading.source, total > 0 else { return unchecked(reading.draft, section: nil) }
+    func check(_ reading: PDFImportReading, progress: (@Sendable (PDFImportProgress) -> Void)?) async -> CheckedChart {
+        guard case .grid(_, let total) = reading.source, total > 0 else { return CheckedChart(record: unchecked(reading.draft, section: nil)) }
         // Without a reader the rows are not looked for again: the record says so straight away.
         guard rowReader != nil else {
             var record = unchecked(reading.draft, section: nil)
             record.rowsTotal = total
             record.check = .unavailable
-            return record
+            return CheckedChart(record: record)
         }
         let section = RowText.section(fitting: reading.height, in: reading.pageTexts)
         return await check(reading.draft, chart: reading.bundle.charts[0].chart, section: section, pageTexts: reading.pageTexts, progress: progress)
@@ -324,7 +324,7 @@ struct PDFImporter: Sendable {
     /// One chart piece of a pieced PDF against its own paired rows (pieces spec §7.2): the same
     /// check, with the section the outline paired it with rather than one found by height.
     func check(chart: PiecedChart, section: RowSection?, pageTexts: [String],
-               progress: (@Sendable (PDFImportProgress) -> Void)?) async -> ImportRecord {
+               progress: (@Sendable (PDFImportProgress) -> Void)?) async -> CheckedChart {
         await check(chart.draft, chart: chart.chart, section: section, pageTexts: pageTexts, progress: progress)
     }
 
@@ -340,9 +340,9 @@ struct PDFImporter: Sendable {
     }
 
     private func check(_ draft: ChartDraft, chart: Chart, section: RowSection?, pageTexts: [String],
-                       progress: (@Sendable (PDFImportProgress) -> Void)?) async -> ImportRecord {
+                       progress: (@Sendable (PDFImportProgress) -> Void)?) async -> CheckedChart {
         var record = unchecked(draft, section: section)
-        guard let section, section.rows > 0, let rowReader else { return record }
+        guard let section, section.rows > 0, let rowReader else { return CheckedChart(record: record) }
         let total = section.rows
         progress?(.checking(done: 0, of: total))
         let doc = await rowReader.read(pages: pageTexts, section: section) { p in progress?(.checking(done: p.rowsSoFar, of: p.rowsTotal)) }
@@ -352,9 +352,13 @@ struct PDFImporter: Sendable {
             if let error = r.error { return "row \(r.row): \(error)" }
             return r.runs.isEmpty ? "row \(r.row): no runs read" : nil
         }
-        // Only the rows that read go into the comparison. `crossCheck` compares the rows it is
-        // given and leaves the rest alone, so two rows the model fumbled no longer cancel the
-        // check on the other seventy-five (#176).
+        // A row the model failed on comes back as row 0; its own text still says which it is.
+        let numbers = all.filter { $0.error != nil || $0.runs.isEmpty }.map { $0.row > 0 ? [$0.row] : RowText.rowNumbers(of: $0.text) }
+        let unreadRows = Set(numbers.joined())
+        // "Rows 4-6" failing is one entry and three rows, so entries and rows are not counted against each other.
+        let unnumbered = numbers.filter(\.isEmpty).count
+        // Only the rows that read go into the comparison, so two rows the model fumbled do not cancel
+        // the check on the other seventy-five (#176).
         let readable = all.filter { $0.error == nil && !$0.runs.isEmpty }
         let rows = readable.map { RowsChart.Row(row: $0.row, runs: $0.runs.map(Self.run), total: $0.total) }
         var codes = (doc.palette ?? []).map(\.code)
@@ -364,35 +368,72 @@ struct PDFImporter: Sendable {
         record.check = stopped ? .stopped : .finished
         record.rowsChecked = rows.map(\.row).max() ?? 0
         record.rowsUnread = unread.count
+        record.readings = ["picture", "rows"] + (rows.contains { $0.total != nil } ? ["totals"] : [])
         // A model that refused every row has nothing to compare; anything less is still worth
         // comparing, and the rows it lost are reported underneath the result.
         guard !Self.isModelBusy(all) else {
             record.problem = ImportRecord.modelBusy
-            return record
+            return CheckedChart(record: record)
         }
         if let w = doc.chart?.width, let h = doc.chart?.height, w > 0, h > 0, (w, h) != (chart.width, chart.height) {
             record.problem = "written rows give \(w)x\(h), the chart reads \(chart.width)x\(chart.height)"
-            return record
+            return CheckedChart(record: record)
         }
         guard !rows.isEmpty else {
             // Stopped before the first row is simply stopped at row 0; finished with nothing read is a problem.
             if !stopped { record.problem = "no written rows could be read" }
-            return record
+            return CheckedChart(record: record)
         }
-        switch RowsChart.crossCheck(rows: rows, codes: codes, grid: chart.cells, width: chart.width, height: chart.height, row1: doc.chart?.row1 ?? "bottom-right") {
-        case .compared(let disagree, _): record.rowsDisagree = disagree
-        case .incomparable(let why):
-            // Nothing was compared, so nothing was checked: leaving `rowsChecked` at the highest
-            // row the reader returned made the sentence claim a comparison that never ran.
+        let row1 = doc.chart?.row1 ?? "bottom-right"
+        let found = Evidence.compare(grid: chart.cells, width: chart.width, height: chart.height, rows: rows, codes: codes,
+                                     colours: draft.palette.map(\.name), row1: row1,
+                                     ground: RowsChart.background(of: chart.cells, width: chart.width, height: chart.height),
+                                     // A stopped check says nothing about the rows it never reached.
+                                     unread: unreadRows.count + (stopped ? chart.height : unnumbered),
+                                     unreadRows: unreadRows)
+        let questions = ChartQuestions(found, grid: chart.cells, width: chart.width, height: chart.height, palette: draft.palette,
+                                       written: rows, codes: codes, row1: row1)
+        record.rowsDisagree = questions.rows.map(\.row).sorted()
+        if !found.whole.isEmpty {
+            record.problem = found.whole.map(\.message).joined(separator: " ")
+        } else if found.compared.isEmpty {
+            // The same flooding as #179 from a second source: every row asked about and none compared.
+            record.problem = Self.unreadSentence(found.findings.map { Self.unpunctuated($0.message) })
+            record.rowsDisagree = []
+        }
+        // Nothing was compared, so nothing was checked: leaving `rowsChecked` at the highest row the
+        // reader returned made the sentence claim a comparison that never ran.
+        if record.problem != nil {
             record.rowsChecked = 0
-            // The same flooding as #179 from a second source -- this one came back with sixteen
-            // clauses on one pattern.
-            record.problem = Self.unreadSentence(why.components(separatedBy: "; "))
+        } else {
+            let settled = (record.rowsDisagree + unreadRows).filter { $0 <= chart.height }
+            record.rowsChecked = Self.reached(found.compared, asked: settled, written: rows.map(\.row), unread: unnumbered, total: total)
         }
         // Why a row was lost is said after the comparison, not instead of it.
         if record.problem == nil, !unread.isEmpty { record.problem = Self.unreadSentence(unread) }
-        return record
+        return CheckedChart(record: record, questions: found.compared.isEmpty ? ChartQuestions(whole: questions.whole) : questions)
     }
+
+    /// How far from row 1 the comparison got without a gap, as Python's `_record` counts it. A row that
+    /// was asked about, or is known to be unread, does not stop it (both are `asked`), and nor do as many
+    /// gaps as there are `unread` rows without a number.
+    static func reached(_ compared: [Int], asked: [Int], written: [Int], unread: Int, total: Int) -> Int {
+        guard let last = (compared + asked).max(), last >= 1, !compared.isEmpty else { return 0 }
+        let known = Set(compared + asked), numbers = Set(written)
+        var reached = 0
+        var gaps = unread
+        for n in 1...last {
+            if !known.contains(n) {
+                if numbers.contains(n) || gaps == 0 { break }
+                gaps -= 1
+            }
+            reached = n
+        }
+        return min(reached, total)
+    }
+
+    /// A question's sentence inside another sentence.
+    static func unpunctuated(_ sentence: String) -> String { sentence.hasSuffix(".") ? String(sentence.dropLast()) : sentence }
 
     // MARK: the tail every reader shares (spec §5.3)
 
@@ -428,10 +469,11 @@ struct PDFImporter: Sendable {
 
     /// The bundle importer's order (bundle design §6.2): charts, then the pattern directory whole.
     /// With a record, the check's outcome goes into the chart first (spec §6.3).
-    func save(_ reading: PDFImportReading, record: ImportRecord? = nil) async throws -> PatternManifest {
+    /// `draft` is the reading's as the maker answered its questions (#264).
+    func save(_ reading: PDFImportReading, record: ImportRecord? = nil, draft answered: ChartDraft? = nil) async throws -> PatternManifest {
         var bundle = reading.bundle
         if let record {
-            var draft = reading.draft
+            var draft = answered ?? reading.draft
             draft.ext = record.json()
             bundle = try Self.bundle(for: draft, title: reading.title, version: reading.version, fileName: reading.fileName).0
         }
@@ -448,14 +490,16 @@ struct PDFImporter: Sendable {
     /// Everything is built and validated before anything is written, then stored in the bundle
     /// importer's order: charts, rows, the pattern directory whole. `records` is by chart index;
     /// a chart piece with none is saved as not checked.
-    func savePieced(_ reading: PDFImportReading, draft: OutlineDraft, records: [Int: ImportRecord]) async throws -> PatternManifest {
+    /// `answered` is each chart's draft as the maker answered its questions, by the same index.
+    func savePieced(_ reading: PDFImportReading, draft: OutlineDraft, records: [Int: ImportRecord],
+                    answered: [Int: ChartDraft] = [:]) async throws -> PatternManifest {
         guard let pieced = reading.pieced else { return try await save(reading) }
         let ids = draft.pieceIDs()
         let slug = reading.draft.pattern.id
         let sourcePDF = reading.pdf.isEmpty ? nil : reading.pdf
         // The chart piece's draft with its record in it, by its index into `pieced.charts`.
         func chartDraft(_ c: Int, outline: PieceOutline) -> ChartDraft {
-            var d = pieced.charts[c].draft
+            var d = answered[c] ?? pieced.charts[c].draft
             let section = outline.pairedSection.flatMap { pieced.sections.indices.contains($0) ? pieced.sections[$0] : nil }
             d.ext = (records[c] ?? unchecked(d, section: section)).json()
             return d
@@ -478,7 +522,7 @@ struct PDFImporter: Sendable {
         // A pattern of no pieces is no pattern: the bundle reader would refuse it.
         guard !draft.pieces.isEmpty else { throw PDFImportError.nothingFound }
         // 1–2: every chart and rows document built and validated; nothing written yet.
-        struct BuiltChart { let data: Data; let chart: Chart; let preview: Data; let input: ManifestChartInput }
+        struct BuiltChart { let id: String; var draft: ChartDraft; var data: Data; var chart: Chart; let preview: Data; let input: ManifestChartInput }
         var built: [BuiltChart] = []
         var written: [String: (data: Data, document: RowsDocument)] = [:]  // by piece id
         var entries: [PieceEntry] = []
@@ -486,7 +530,8 @@ struct PDFImporter: Sendable {
         let foundPalette = pieced.charts.first?.draft.palette ?? []
         // A chart's id is its grid's hash, and a pieced manifest lists each chart once (§5.3):
         // a later chart piece with an earlier one's grid folds into it, the first piece's title,
-        // record and file kept, `make` summed and pages joined. Index into `entries`, by chart id.
+        // file and record kept, `make` summed and pages joined. A row taken as written can make two
+        // pieces one chart, so what either check asked and the maker settled goes in the record. Index into `entries`, by chart id.
         var pieceForChart: [String: Int] = [:]
         for (n, piece) in draft.pieces.enumerated() {
             guard let id = ids[piece.id] else { throw PDFImportError.invalidChart("piece \(piece.id) has no id") }
@@ -500,13 +545,19 @@ struct PDFImporter: Sendable {
                 if let first = pieceForChart[chartID] {
                     entries[first].make += piece.make
                     entries[first].pages = Set(entries[first].pages + piece.pages).sorted()
+                    if let b = built.firstIndex(where: { $0.id == chartID }), let kept = ImportRecord(json: built[b].draft.ext),
+                       let folded = ImportRecord(json: d.ext) {
+                        built[b].draft.ext = kept.joined(with: folded).json()
+                        built[b].data = ChartWriter.encode(built[b].draft).data
+                        do { built[b].chart = try Chart.load(built[b].data) } catch { throw PDFImportError.invalidChart("\(title): \(error)") }
+                    }
                     continue
                 }
                 let chart: Chart
                 do { chart = try Chart.load(data) } catch { throw PDFImportError.invalidChart("\(title): \(error)") }
                 guard let preview = ChartPreview.png(chart) else { throw PDFImportError.invalidChart("\(title): no preview") }
                 let input = ManifestChartInput(chart: chart, chartID: chartID, variant: id, gaugeKey: d.gauge.stitch ?? "sc", palette: d.palette)
-                built.append(BuiltChart(data: data, chart: chart, preview: preview, input: input))
+                built.append(BuiltChart(id: chartID, draft: d, data: data, chart: chart, preview: preview, input: input))
                 pieceForChart[chartID] = entries.count
                 entries.append(PieceEntry(id: id, title: title, make: piece.make, chart: chartID, rows: nil, rowsID: nil, pages: piece.pages))
             case .rows:
@@ -610,6 +661,12 @@ struct PDFImporter: Sendable {
         case .tooLarge(let w, let h): return "\(w) × \(h) is bigger than the app can work"
         }
     }
+}
+
+/// A check's record, and what there is to ask the maker about it (#264).
+struct CheckedChart: Sendable, Equatable {
+    var record: ImportRecord
+    var questions = ChartQuestions()
 }
 
 /// How far a read has got, for the sheet (spec §5.2): pages while PDFKit extracts text, rows while

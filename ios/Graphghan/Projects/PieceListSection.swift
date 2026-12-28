@@ -73,6 +73,34 @@ struct AssemblyStepRow: View {
     }
 }
 
+/// Under the assembly steps: what is wrong or likely wrong with how the pieces join, then the line that
+/// says the seams weren't checked and which pages show them (#271). A pattern that says nothing about its
+/// assembly has only that line, because `join.none` says the same.
+struct JoinNotes: View {
+    let report: Joins.Report
+
+    nonisolated static func isEmpty(_ report: Joins.Report) -> Bool { report.seams == nil && lines(report).isEmpty }
+    nonisolated static func lines(_ report: Joins.Report) -> [String] {
+        report.findings.filter { $0.code != "join.none" }.map(\.message)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !Self.lines(report).isEmpty {
+                Text("Worth checking").font(Font.Heather.body.weight(.semibold)).foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                let lines = PatternDetailContent.worthCheckingLines(Self.lines(report))
+                ForEach(Array(lines.shown.enumerated()), id: \.offset) { _, line in
+                    Text("• \(line)").font(Font.Heather.body).foregroundStyle(Color.ink)
+                }
+                if let more = lines.more { Text(more).font(Font.Heather.body).foregroundStyle(Color.ink2) }
+            }
+            if let seams = report.seams { Text(seams).font(Font.Heather.caption).foregroundStyle(Color.ink2) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// A pieced project's pieces in the pattern's order, then its assembly steps (spec 2026-09-25 §6.2).
 struct PieceListSection: View {
     let statuses: [PieceStatus]
@@ -84,6 +112,8 @@ struct PieceListSection: View {
     /// page reference becomes a button through `onOpenPage` instead of plain text.
     var hasSourcePDF: Bool = false
     var onOpenPage: (Int) -> Void = { _ in }
+    /// How the pieces go together (#271); nothing shows until it has been looked at.
+    var joins = Joins.Report()
 
     var body: some View {
         Section("Pieces") {
@@ -100,7 +130,10 @@ struct PieceListSection: View {
                     AssemblyStepRow(step: step, done: assemblyDone.contains(i), onToggle: { onToggleStep(i, $0) },
                                     onOpenPage: hasSourcePDF ? onOpenPage : nil)
                 }
+                if !JoinNotes.isEmpty(joins) { JoinNotes(report: joins) }
             }
+        } else if !JoinNotes.isEmpty(joins) {
+            Section("Assembly") { JoinNotes(report: joins) }
         }
     }
 
