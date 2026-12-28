@@ -443,6 +443,38 @@ Apple's eligibility form (https://developer.apple.com/contact/request/private-cl
 Until that grant exists there is no cloud number to measure, and the on-device figures above are
 the ones the app can count on.
 
+Update, 2026-12-26: Apple assigned the entitlement to the team on 2026-12-13.
+`ios/Scripts/cloud-reader.sh` wraps the tool in a signed Mac app that can carry it and scores the
+cloud model on Craigh na Dun and on the 19 breadth patterns below that can be fetched, not the
+Spotted Horse blanket or the two Ravelry PDFs. The on-device model reads 703 of the 789 rows in
+those 19 (§9.2), so that is the number to compare with, not 815 of 903. How to run it is in
+`ios/docs/cloud-reader.md` (#200).
+
+Result, 2026-12-27, on the MacBook: import stays with the on-device model.
+
+| set | rows | on-device | cloud, a page per request |
+|---|---|---|---|
+| the 19 fetched patterns | 789 | 703 | 693 |
+| Craigh na Dun sc | 184 | 177 | 121 |
+
+- One run each. The two fail in different places: the cloud model gained 30 rows, mostly on c2c
+  squares, and lost 40 on five patterns (Simply Hooked's hearts 12 of 32 against 30, little
+  hearts, Purple Poncho, Treasurie and the Meghan Makes Do swatch).
+- Peach Unicorn's 43 rows are 0 for both, so they do not explain the difference.
+- 36 breadth rows never came back. Page mode sends the rows as printed, without the range and
+  repeat rewrites the on-device reader gets, which is the likely cause and was not checked.
+- One Craigh na Dun page came back malformed and lost its 45 rows. The other four gave 121 of 139,
+  so a perfect fifth page would still have made 166 of 184.
+- A row per request, with the same rewrites the on-device model gets, did worse on the five
+  patterns it finished: 169 of 206 rows, against 200 for a page per request and 190 on-device.
+- That run ended there, after some 320 requests, with "Usage quota reached (userDeviceRateLimit)".
+  All 20 patterns need about 2,750. Apple publishes no number for the limit, and it is the
+  person's, not the app's, so a maker importing a long pattern could meet it too.
+- Speed is not in the table because the reader spoiled it: prewarming a cloud session is a request
+  of its own, and each new session's first request waited about 294 seconds for it. Without the
+  prewarm a row takes about 1.4 seconds. Craigh na Dun's two hours a page are more than that
+  explains, and were not looked into.
+
 ### 9.1 Breadth: twenty-two more patterns
 
 Two patterns say little about a reader, so the same evening the Swift reader ran, unchanged,
