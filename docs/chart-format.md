@@ -553,7 +553,8 @@ person. The codes are the contract between readers; the sentences are not, and m
   maker, and readers open the document and show it.
 - `certainty` is `proved` or `likely`. Only a `proved` finding may refuse.
 
-`graphghan.verify` gives a report: `verify_chart` for a chart document, `verify_rows` for a written-rows
+`graphghan check <pattern> --json` prints the report for a pattern folder, a `.graphghan` file or one
+document, with `clean` false when it has a `refuse` or an `ask`. `graphghan.verify` gives the same report: `verify_chart` for a chart document, `verify_rows` for a written-rows
 document, and `verify_pattern` for a manifest and every file it names, with one report for each inside
 it. A report has every finding, the codes it checked, and a `not_checked` list saying what nobody
 looked at. The `validate_*` functions are the `refuse` findings' sentences. The Swift reader throws the
@@ -591,7 +592,13 @@ first problem that refuses, and the error's `code` gives its code; `Agreement` r
 | `self.row-number` | ask | the words for a row are labelled with another row's number |
 | `self.count` | ask | the total a row's words end with is not its pass's, or its entry's `count` |
 | `self.stats` | ask | `stats`, or a manifest's chart entry, is not what the grid gives |
+| `self.uses` | warn, likely (Python) | a written-rows entry uses more or fewer stitches than the row below has |
+| `self.makes` | warn, likely (Python) | the stitches a written-rows entry's words make are not its `count` |
 | `odd.palette` | warn | two codes differ only by case |
+| `odd.colour-twice` | warn (Python) | two colours have the same hex; a no-stitch colour is not one of them |
+| `odd.colour-unused` | warn (Python) | no stitch uses a colour, in this chart or another piece of the pattern with the same key |
+| `odd.row-apart` | warn (Python) | a grid row shares no column with the row below it, on a chart worked in rows |
+| `odd.technique` | warn (Python) | the technique's type is a known one in other letters: `Rows` |
 | `join.place` | refuse | a join breaks a rule of §Joins, or names a piece, copy, row or stitch the pattern does not have |
 | `join.count` | ask | `match` is `stitch`, the join is not `adjusted`, and the two sides have different counts |
 | `join.length` | warn, likely | `match` is `length`, there is no `fit`, and one side is more than 15% longer |
@@ -666,6 +673,12 @@ How the `self.*` checks read a line of row text, so that both readers read it al
   word is compared only where a cell is a stitch. When `gauge.boundary.counts_as_stitch` is true a
   total one more or one less than the pass is no mistake. Brackets after an `x` say how often, not how
   many: `(sc, inc) x (3)` has no total.
+- For `self.uses` and `self.makes` a line is read only when every word of it is `sc`, `hdc`, `dc`, `tr`,
+  `inc`, `dec`, `ch`, `sk`, `sl st`, a number, `turn`, a colour of the key in brackets, or a group in
+  brackets or stars with how many times, and when it reads only one way. `sc dec` may be one decrease,
+  `sc 2, inc (24)` may go on along the row, and a slip stitch anywhere but at the end may be a picot. Any
+  other line, and one with nothing to compare it with, is counted under `self.uses` in `not_checked`. A
+  turning chain of two or more, or a closing slip stitch, may stand for a stitch: either number will do.
 - A size or a mean is compared to within 0.15, because readers round a half differently. Yarn
   estimates are not compared: no grid gives one.
 

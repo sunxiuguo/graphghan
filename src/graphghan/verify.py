@@ -8,12 +8,14 @@ to refuse, and lists what nobody looked at, so that silence never reads as appro
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import joins, manifestdoc
 from .agreement import chart_asks, manifest_asks, rows_asks, uncompared_rows, uncompared_written
-from .chartdoc import chart_findings, passes_are_placed
+from .arithmetic import rows_warnings
+from .chartdoc import chart_findings, no_stitch_code, parse_runs, passes_are_placed
 from .findings import Finding
 from .manifestdoc import manifest_findings
 from .rowsdoc import rows_findings
@@ -40,7 +42,11 @@ CHART_CODES = (
     "form.technique",
     "form.unreadable",
     "form.written",
+    "odd.colour-twice",
+    "odd.colour-unused",
     "odd.palette",
+    "odd.row-apart",
+    "odd.technique",
     "self.count",
     "self.row-number",
     "self.stats",
@@ -62,8 +68,10 @@ ROWS_CODES = (
     "form.schema",
     "form.unreadable",
     "self.count",
+    "self.makes",
     "self.row-number",
     "self.text",
+    "self.uses",
 )
 PATTERN_CODES = (
     "form.file",
@@ -85,6 +93,11 @@ class NotChecked:
 
 def _refuses(findings: tuple[Finding, ...]) -> bool:
     return any(f.severity == "refuse" for f in findings)
+
+
+def _clean(findings) -> bool:
+    """Nothing in it is proved wrong. What is only likely is for a person to look at."""
+    return not any(f.severity in ("refuse", "ask") for f in findings)
 
 
 def _body(findings, checked, not_checked) -> dict:
@@ -118,6 +131,13 @@ class Report:
     def refused(self) -> bool:
         return _refuses(self.findings)
 
+    @property
+    def clean(self) -> bool:
+        return _clean(self.findings)
+
+    def every_finding(self) -> Iterator[Finding]:
+        yield from self.findings
+
     def to_dict(self) -> dict:
         subject = {"kind": self.kind, "id": self.id}
         return {
@@ -140,6 +160,10 @@ class PatternReport:
     @property
     def refused(self) -> bool:
         return _refuses(self.findings) or any(r.refused for _, r in self.documents)
+
+    @property
+    def clean(self) -> bool:
+        return _clean(self.every_finding())
 
     def every_finding(self) -> Iterator[Finding]:
         yield from self.findings
@@ -211,7 +235,9 @@ def _not_checked(doc: dict, findings: tuple[Finding, ...]) -> list[NotChecked]:
     out = [
         *_not_compared(doc),
         NotChecked("out.gauge", "A file can't show the maker's own gauge, the drape or the yarn needed."),
-        NotChecked("odd.shape", "Nothing looked for likely mistakes in the shape, the gauge or the chains."),
+        NotChecked(
+            "odd.shape", "Nothing looked for a likely mistake in a row's width, the gauge or the chains."
+        ),
     ]
     if doc.get("passes") is not None:
         stopped = any(f.severity == "refuse" and f.code != "work.cover" for f in findings)
@@ -259,15 +285,21 @@ def verify_chart(doc: dict) -> Report:
 
 def verify_rows(doc: dict) -> Report:
     findings = tuple(rows_findings(doc))
-    refused = _refuses(findings)
+    refused, unread = _refuses(findings), 0
     if not refused:
-        findings += tuple(rows_asks(doc))
+        warnings, unread = rows_warnings(doc)
+        findings += (*rows_asks(doc), *warnings)
     if not isinstance(doc, dict):
         doc = {}
     entries = doc.get("rows") if isinstance(doc.get("rows"), list) else []
     not_checked = [NotChecked("src.compare", SOURCE_NOT_COMPARED)]
     if entries:
         not_checked += _unread(len(entries), len(entries) if refused else uncompared_rows(doc))
+        if not refused:
+            not_checked = [n for n in not_checked if n.code != "self.written"]
+        if unread:
+            message = f"The stitches of {unread} of {len(entries)} written rows weren't worked out."
+            not_checked.append(NotChecked("self.uses", message))
     return Report("rows", _string(doc.get("id")), findings, ROWS_CODES, tuple(not_checked))
 
 
@@ -288,6 +320,38 @@ def _bodies(manifest: dict, documents: Mapping[str, object], reports) -> dict[st
         else:
             out[piece["id"]] = joins.chart_body(piece, documents[path])
     return out
+
+
+def _says(words: str, name: str) -> bool:
+    """Whether a colour's name stands in the words by itself: `desired` does not say red."""
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", words) is not None
+
+
+def _shared_key(reports: list[tuple[str, Report]], documents) -> list[tuple[str, Report]]:
+    """The pieces of a pattern often share one key, so a colour is unused only when no piece uses it."""
+    used = set()
+    for path, report in reports:
+        if report.kind == "chart" and not report.refused:
+            doc = documents[path]
+            mine = {code for text in doc["rows"] for code, n in parse_runs(text) if n} - {no_stitch_code(doc)}
+            used |= {(p["code"], p["hex"].lower()) for p in doc["palette"] if p["code"] in mine}
+        elif report.kind == "rows" and not report.refused:
+            doc = documents[path]
+            words = " ".join(e["text"].lower() for e in doc["rows"])
+            mine = {e.get("code") for e in doc["rows"]}
+            used |= {
+                (p["code"], p["hex"].lower())
+                for p in doc.get("palette") or []
+                if p["code"] in mine or _says(words, p["name"].lower())
+            }
+
+    def kept(path: str, f: Finding) -> bool:
+        if f.code != "odd.colour-unused":
+            return True
+        key = {p["code"]: p["hex"].lower() for p in documents[path]["palette"]}
+        return not any((code, key[code]) in used for code in f.where["codes"])
+
+    return [(p, replace(r, findings=tuple(f for f in r.findings if kept(p, f)))) for p, r in reports]
 
 
 def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternReport:
@@ -329,6 +393,7 @@ def verify_pattern(manifest: dict, documents: Mapping[str, object]) -> PatternRe
     elif manifest.get("assembly") or manifest.get("pieces"):
         message = "How the pieces go together wasn't checked: another problem comes first."
         not_checked.append(NotChecked("join.seams", message))
+    reports = _shared_key(reports, documents)
     return PatternReport(
         _string(manifest.get("id")), tuple(findings), tuple(reports), PATTERN_CODES, tuple(not_checked)
     )

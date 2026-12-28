@@ -14,8 +14,9 @@ from pathlib import Path
 import numpy as np
 
 from . import grid as gr
-from .bundle import to_bundle
+from .bundle import MANIFEST_NAME, to_bundle
 from .chartdoc import cell_aspect, finished_size
+from .check import CannotCheck, report_for
 from .export import chart_json, preview_png, write_dist
 from .exporters import to_csv, to_oxs, to_png
 from .importers import check_folder, import_file, remove_folder, stage_dir, stage_request, write_pattern
@@ -25,6 +26,7 @@ from .pattern import find_repo_root, load_design, load_pattern, pattern_dir
 from .pdf import to_pdf
 from .publish import chart_key, check_published, render_published
 from .validate import run_all
+from .verify import PatternReport
 
 TEMPLATES = Path(__file__).parent / "templates"
 CHART_KEY_RE = re.compile(r"[A-Za-z0-9_.-]+")  # a single dist/charts/<key> directory name
@@ -129,17 +131,61 @@ def cmd_render(args) -> int:
     return 0
 
 
+def _say(text: str) -> None:
+    """Prints any text a file may hold, with what the terminal has no letter for spelled out."""
+    letters = sys.stdout.encoding or "utf-8"
+    print(text.encode(letters, "backslashreplace").decode(letters))
+
+
+def _checked(arg: str) -> tuple[Path, bool]:
+    """What to check, and whether it is a design. Documents that are there win over a pattern of the same
+    name, whose design is code that would run."""
+    p = Path(arg)
+    if (p.exists() and not p.is_dir()) or (
+        (p / MANIFEST_NAME).exists() and not (p / "pattern.toml").exists()
+    ):
+        return p, False
+    try:
+        d = _resolve(arg)
+    except FileNotFoundError:  # not in a repository, so there are no slugs
+        d = None
+    return (p, False) if d is None else (d, True)
+
+
+def _print_report(report) -> None:
+    """What the report found, then what nobody looked at, each once."""
+    for f in report.every_finding():
+        kind = {"refuse": "FAIL", "ask": "FAIL", "warn": "look"}.get(f.severity, "note")
+        _say(f"{kind} {f.code}: {f.message}")
+    inside = [r for _, r in report.documents] if isinstance(report, PatternReport) else []
+    for n in dict.fromkeys(n for r in (report, *inside) for n in r.not_checked):
+        _say(f"not checked, {n.code}: {n.message}")
+
+
 def cmd_check(args) -> int:
-    d = _resolve_or_die(args.pattern)
-    if d is None:
+    target, designed = _checked(args.pattern)
+    if not target.exists():
+        print(f"pattern not found: {args.pattern}", file=sys.stderr)
         return 2
-    meta = load_pattern(d)
-    g, _ = load_design(d).build(meta.stitch, "final")
-    ok = True
+    try:
+        report = report_for(target)
+    except CannotCheck as e:
+        print(e, file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps({"clean": report.clean, **report.to_dict()}, indent=2))  # in ASCII, for any terminal
+        return 0 if report.clean else 1
+    _print_report(report)
+    if not designed:  # a file or a folder of documents has no design and no tests of its own
+        print("nothing proved wrong" if report.clean else "not clean")
+        return 0 if report.clean else 1
+    meta = load_pattern(target)
+    g, _ = load_design(target).build(meta.stitch, "final")
+    ok = report.clean
     for name, passed, detail in run_all(g.a, meta):
         ok &= passed
-        print(f"{'ok  ' if passed else 'FAIL'} {name}: {detail}")
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", str(d / "tests")], cwd=find_repo_root())
+        _say(f"{'ok  ' if passed else 'FAIL'} {name}: {detail}")
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", str(target / "tests")], cwd=find_repo_root())
     ok &= r.returncode == 0
     return 0 if ok else 1
 
@@ -431,8 +477,16 @@ def build_parser():
     )
     r.set_defaults(fn=cmd_render)
 
-    c = sub.add_parser("check", help="run generic invariants and the pattern's own tests")
-    c.add_argument("pattern", help="pattern slug (looked up under patterns/) or a path to a pattern folder")
+    c = sub.add_parser("check", help="say what is wrong with a pattern, and run its own tests")
+    c.add_argument(
+        "pattern",
+        help="pattern slug (looked up under patterns/), a pattern folder, a .graphghan file, or one document",
+    )
+    c.add_argument(
+        "--json",
+        action="store_true",
+        help="print the report alone, and exit 1 when something is proved wrong (2 when nothing could be checked)",
+    )
     c.set_defaults(fn=cmd_check)
 
     n = sub.add_parser("new", help="scaffold a new pattern folder from a template")
