@@ -81,19 +81,25 @@ struct WorkPanelContent: Equatable {
         // cells aren't stitches; otherwise no noun at all (same rule as `OnDeckRule`, #44).
         func label(_ n: Int) -> String { noun.isEmpty ? "Done with \(n) \(e.name)" : "Done with \(n) \(noun) in \(e.name)" }
 
+        // Counting cells (every fill, and a shorter run the step is smaller than, #279): the count
+        // goes up to the run's total and the button names the tap. Otherwise one tap is the run.
+        let counting = WorkEngine.isCounting(cursor, in: sequence, step: step)
+        // What this tap counts, not the chosen step: the last tap of a run has less left (#140).
+        let tap = WorkEngine.tapCount(step, from: cursor.stitch, in: run)
+        let count = counting ? cursor.stitch : run.count
+        let total = counting ? run.count : nil
+        let capsule = counting && step != .wholeRun ? "+\(tap)" : "checkmark"
+        // Spelled out up to twenty, so VoiceOver says "next ten" rather than "next 10"; only the
+        // whole-run step can have more than that left.
+        let action = counting
+            ? ["\(cursor.stitch) of \(run.count)", noun.isEmpty ? nil : noun, "in \(e.name), next \(WorkIntentDialog.spelled(tap))"].compactMap { $0 }.joined(separator: " ")
+            : label(run.count)
+
         switch segment?.kind {
         case .fill:
-            // This is the fill segment, so `WorkEngine.isCounting` is true by construction here.
-            // What this tap counts, not the chosen step: the last tap of a fill has less left (#140).
-            let tap = WorkEngine.tapCount(step, from: cursor.stitch, in: run)
-            let capsule = step == .wholeRun ? "checkmark" : "+\(tap)"
             let below = sequence.pass(at: cursor.row - 1)
             let landmark = Segments.landmark(for: run, direction: pass.direction, below: below).map { landmarkText($0, chart: chart) }
-            // Spelled out up to twenty, so VoiceOver says "next ten" rather than "next 10"; only the
-            // whole-run step can have more than that left.
-            let nextWord = "next \(WorkIntentDialog.spelled(tap))"
-            let action = ["\(cursor.stitch) of \(run.count)", noun.isEmpty ? nil : noun, "in \(e.name), \(nextWord)"].compactMap { $0 }.joined(separator: " ")
-            return WorkPanelContent(kind: .fill, hex: e.hex, count: cursor.stitch, total: run.count, badge: stitch?.code, code: e.code, name: e.name,
+            return WorkPanelContent(kind: .fill, hex: e.hex, count: count, total: total, badge: stitch?.code, code: e.code, name: e.name,
                                     segmentLabel: nil, bandLabel: nil, parts: [], repetitions: nil, landmark: landmark, onDeck: onDeck, spokenValue: nil,
                                     title: nil, subtitle: nil, detail: nil, actionLabel: action, capsule: capsule)
         case .braid:
@@ -105,10 +111,10 @@ struct WorkPanelContent: Equatable {
                 let r = pass.runs[i]
                 return "\(r.count) \(entry(r.code).name)\(i == cursor.run ? " (current)" : "")"
             }
-            return WorkPanelContent(kind: .braid, hex: e.hex, count: run.count, total: nil, badge: stitch?.code, code: e.code, name: e.name,
+            return WorkPanelContent(kind: .braid, hex: e.hex, count: count, total: total, badge: stitch?.code, code: e.code, name: e.name,
                                     segmentLabel: "border braid", bandLabel: "border braid", parts: parts, repetitions: nil, landmark: nil, onDeck: onDeck,
                                     spokenValue: "border braid: \(spoken.joined(separator: ", "))",
-                                    title: nil, subtitle: nil, detail: nil, actionLabel: label(run.count), capsule: "checkmark")
+                                    title: nil, subtitle: nil, detail: nil, actionLabel: action, capsule: capsule)
         case .repeat:
             let seg = segment!
             let which = Segments.repetition(of: cursor.run, in: seg) ?? 0
@@ -126,16 +132,16 @@ struct WorkPanelContent: Equatable {
                 let r = pass.runs[seg.runs.lowerBound + j]
                 return "\(r.count) \(entry(r.code).name)"
             }
-            let action = perRepetition ? "Done with repetition \(which + 1) of \(seg.repetitions): \(unit.joined(separator: ", "))" : label(run.count)
+            let repeatAction = perRepetition ? "Done with repetition \(which + 1) of \(seg.repetitions): \(unit.joined(separator: ", "))" : label(run.count)
             return WorkPanelContent(kind: .repeat, hex: e.hex, count: run.count, total: nil, badge: stitch?.code, code: e.code, name: e.name,
                                     segmentLabel: "repeat · \(which + 1) of \(seg.repetitions)", bandLabel: "×\(seg.repetitions) · \(which + 1) of \(seg.repetitions)",
                                     parts: parts, repetitions: seg.repetitions, landmark: nil, onDeck: onDeck,
                                     spokenValue: "repeat \(which + 1) of \(seg.repetitions): \(spoken.joined(separator: ", "))",
-                                    title: nil, subtitle: nil, detail: nil, actionLabel: action, capsule: "checkmark")
+                                    title: nil, subtitle: nil, detail: nil, actionLabel: repeatAction, capsule: "checkmark")
         default:
-            return WorkPanelContent(kind: .run, hex: e.hex, count: run.count, total: nil, badge: stitch?.code, code: e.code, name: e.name,
+            return WorkPanelContent(kind: .run, hex: e.hex, count: count, total: total, badge: stitch?.code, code: e.code, name: e.name,
                                     segmentLabel: nil, bandLabel: nil, parts: [], repetitions: nil, landmark: nil, onDeck: onDeck, spokenValue: nil,
-                                    title: nil, subtitle: nil, detail: nil, actionLabel: label(run.count), capsule: "checkmark")
+                                    title: nil, subtitle: nil, detail: nil, actionLabel: action, capsule: capsule)
         }
     }
 

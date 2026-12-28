@@ -178,7 +178,7 @@ with the Live Activity, else the unfinished project worked most recently, and wh
 within the same hour the intent asks which blanket rather than guessing (a wrong guess writes into
 the wrong project's history). A spoken Done is exactly a tapped Done -- the project's count step, or
 the rest of the run -- applied through `ProjectService.apply` like every other path. The reply
-(`WorkIntentDialog`) says where the cursor landed: the run, what is left in a fill, the turn, or that
+(`WorkIntentDialog`) says where the cursor landed: the run, what is left in a run being counted, the turn, or that
 the blanket is done; on a phone the snippet (`WorkSnippetView`) shows the Work screen's own panel
 and band at that cursor.
 

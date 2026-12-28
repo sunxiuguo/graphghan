@@ -133,6 +133,18 @@ import GraphghanCore
         #expect(landing.pieceTitle == nil)
     }
 
+    /// #279: the lock screen counts a short run by the project's own step, as the Work screen does.
+    @Test @MainActor func activityStateCountsAShortRunByTheProjectsStep() async throws {
+        let (model, project) = try await Self.singleChartProject()
+        let run = try #require(try await model.projects.sequence(for: project).pass(at: 1)?.runs.first)
+        #expect(run.count > 1 && run.count < 10)
+        let covered = try #require(await model.activityState(for: project)).1
+        #expect(!covered.counting)   // the default ten covers it
+        try model.projects.setCountStep(.one, for: project)
+        let state = try #require(await model.activityState(for: project)).1
+        #expect(state.counting && state.stitch == 0 && state.currentCount == run.count)
+    }
+
     /// #206 review: `activityTitle(for:)` reads the in-memory `manifests` cache synchronously, so
     /// a cold cache -- a fresh `AppModel` over the same stores, as a relaunch's `reconcileActivities`
     /// sees -- must not fall back to the chart's own title for a pieced project's lock screen.

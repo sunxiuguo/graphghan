@@ -55,7 +55,7 @@ public struct WorkActivityState: Codable, Hashable, Sendable {
     public var previousCount: Int?
     /// Cells of the current run already worked; only meaningful when `counting`.
     public var stitch: Int
-    /// The current run is a fill: the lock screen shows `stitch of currentCount`.
+    /// Taps count cells in the current run (`WorkEngine.isCounting`): the lock screen shows `stitch of currentCount`.
     public var counting: Bool
     /// The row is worked and the turn is the next tap.
     public var atBoundary: Bool
@@ -111,9 +111,10 @@ public struct WorkActivityState: Codable, Hashable, Sendable {
 
 /// Pure builders: no ActivityKit here, so the app and its tests share one definition of "what the lock screen shows".
 public enum LiveActivityState {
+    /// `step` is the project's counting step: it decides whether a short run shows its count (#279).
     /// `perRepetition` is the project's tap unit inside repeats (#81): it decides what Back returns
     /// to and whether the state names the repetition.
-    public static func make(cursor: Cursor, sequence: WorkSequence, perRepetition: Bool = true) -> WorkActivityState? {
+    public static func make(cursor: Cursor, sequence: WorkSequence, step: CountStep = .default, perRepetition: Bool = true) -> WorkActivityState? {
         guard let pass = sequence.pass(at: cursor.row), let done = sequence.cellsBefore(cursor) else { return nil }
         let finished = WorkEngine.isFinished(cursor, in: sequence)
         let atBoundary = !finished && cursor.run == pass.runs.count
@@ -125,9 +126,9 @@ public enum LiveActivityState {
         let percent = total > 0 ? (100 * Double(done) / Double(total) * 10).rounded(.toNearestOrEven) / 10 : 0
         // At the boundary, or crossing a row: `apply(.back)` can itself land on a boundary
         // position (`run == runs.count`), so clamp to the row's last run rather than miss it.
-        let previous: Run? = WorkEngine.apply(.back, to: cursor, in: sequence, perRepetition: perRepetition).flatMap { step in
-            sequence.pass(at: step.cursor.row).flatMap { pass in
-                pass.runs.isEmpty ? nil : pass.runs[min(step.cursor.run, pass.runs.count - 1)]
+        let previous: Run? = WorkEngine.apply(.back, to: cursor, in: sequence, step: step, perRepetition: perRepetition).flatMap { back in
+            sequence.pass(at: back.cursor.row).flatMap { pass in
+                pass.runs.isEmpty ? nil : pass.runs[min(back.cursor.run, pass.runs.count - 1)]
             }
         }
         let segment = current == nil || !perRepetition ? nil : Segments.segment(containing: cursor.run, in: pass)
@@ -137,7 +138,7 @@ public enum LiveActivityState {
             currentCode: current?.code, currentCount: current?.count, nextCode: next?.code, nextCount: next?.count,
             isLastInRow: atBoundary || cursor.run + 1 >= pass.runs.count, percent: percent, finished: finished, message: nil,
             previousCode: previous?.code, previousCount: previous?.count,
-            stitch: cursor.stitch, counting: WorkEngine.isCounting(cursor, in: sequence), atBoundary: atBoundary,
+            stitch: cursor.stitch, counting: WorkEngine.isCounting(cursor, in: sequence, step: step), atBoundary: atBoundary,
             repetition: repetition, repetitions: repetition == nil ? nil : segment?.repetitions)
     }
 

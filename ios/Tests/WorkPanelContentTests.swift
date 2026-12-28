@@ -88,6 +88,38 @@ import GraphghanCore
         #expect(whole.capsule == "checkmark" && whole.actionLabel == "40 of 117 single crochet in Cream, next 77")
     }
 
+    /// #279: "I just changed it to 5 but it's showing a checkmark even though there are 8 stitches."
+    @Test func aShortRunShowsAStepSmallerThanIt() {
+        let c = Self.make(Cursor(row: 5, run: 1), step: .five)   // 8 G
+        #expect(c.kind == .run && c.count == 0 && c.total == 8 && c.capsule == "+5")
+        #expect(c.actionLabel == "0 of 8 single crochet in Deep Green, next five" && c.landmark == nil)
+        let last = Self.make(Cursor(row: 5, run: 1, stitch: 5), step: .five)
+        #expect(last.count == 5 && last.capsule == "+3" && last.actionLabel == "5 of 8 single crochet in Deep Green, next three")
+    }
+
+    @Test func aRunTheStepCoversKeepsItsCheckmark() {
+        for step in [CountStep.ten, .wholeRun] {
+            let c = Self.make(Cursor(row: 5, run: 1), step: step)
+            #expect(c.count == 8 && c.total == nil && c.capsule == "checkmark" && c.actionLabel == "Done with 8 single crochet in Deep Green")
+        }
+        // a repeat's tap is its own setting, whatever the step
+        #expect(Self.make(Cursor(row: 179, run: 8), step: .one).capsule == "checkmark")
+    }
+
+    /// The step raised part-way through a run: the button says what is left, not the whole run.
+    @Test func aRunCountedPartWaySaysSoAfterTheStepChanges() {
+        let ten = Self.make(Cursor(row: 5, run: 1, stitch: 5), step: .ten)
+        #expect(ten.count == 5 && ten.total == 8 && ten.capsule == "+3")
+        let whole = Self.make(Cursor(row: 5, run: 1, stitch: 5), step: .wholeRun)
+        #expect(whole.count == 5 && whole.total == 8 && whole.capsule == "checkmark")
+    }
+
+    @Test func aBraidCountsEveryStitchAndKeepsItsSequence() {
+        let c = Self.make(Cursor(row: 42, run: 2, stitch: 1), step: .one)   // 4 Y
+        #expect(c.kind == .braid && c.count == 1 && c.total == 4 && c.capsule == "+1" && c.parts.count == 8)
+        #expect(c.actionLabel == "1 of 4 single crochet in Gold, next one")
+    }
+
     /// Explicit passes that state neither side nor direction, so the turn has no facing to report.
     static let silentPasses: Chart = {
         let passes = try! JSONDecoder().decode(JSONValue.self, from: Data(#"""

@@ -73,7 +73,7 @@ struct WorkView: View {
         .onDisappear {
             IdleTimer.release()
             Task {
-                let final = sequence.flatMap { LiveActivityState.make(cursor: project.cursor, sequence: $0, perRepetition: project.tapPerRepetition) }
+                let final = sequence.flatMap { LiveActivityState.make(cursor: project.cursor, sequence: $0, step: project.step, perRepetition: project.tapPerRepetition) }
                 await model.liveActivity.end(projectID: project.id, finalState: final)
             }
         }

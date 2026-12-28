@@ -101,7 +101,7 @@ final class AppModel {
         projects.onApply = { [weak self] project, sequence, step in
             guard let self, let chart = self.chartCache[project.chartID] else { return }
             let info = LiveActivityState.info(projectID: project.id, chart: chart, sequence: sequence, title: self.activityTitle(for: project))
-            guard let state = LiveActivityState.make(cursor: step.cursor, sequence: sequence, perRepetition: project.tapPerRepetition) else { return }
+            guard let state = LiveActivityState.make(cursor: step.cursor, sequence: sequence, step: project.step, perRepetition: project.tapPerRepetition) else { return }
             self.activityUpdate = Task { await self.liveActivity.update(projectID: project.id, info: info, state: state) }
         }
         // A step changes one project's percent and last-worked, which Spotlight shows under the
@@ -644,7 +644,7 @@ final class AppModel {
     /// -- see `reconcileState(for:)`).
     func activityState(for project: Project) async -> (WorkActivityInfo, WorkActivityState)? {
         guard let chart = try? await projects.chart(for: project), let sequence = try? WorkSequence(chart: chart),
-              let state = LiveActivityState.make(cursor: project.cursor, sequence: sequence, perRepetition: project.tapPerRepetition) else { return nil }
+              let state = LiveActivityState.make(cursor: project.cursor, sequence: sequence, step: project.step, perRepetition: project.tapPerRepetition) else { return nil }
         chartCache[project.chartID] = chart
         // A cold `manifests` cache (a relaunch's `reconcileActivities`, say) would otherwise send
         // `activityTitle` -- synchronous, so it can only read the cache -- to nil, and the lock
@@ -826,7 +826,7 @@ final class AppModel {
 
     /// Tells the controller about the activity the system already shows for this project.
     private func adoptActivity(for project: Project, chart: Chart, sequence: WorkSequence) async {
-        guard let state = LiveActivityState.make(cursor: project.cursor, sequence: sequence, perRepetition: project.tapPerRepetition) else { return }
+        guard let state = LiveActivityState.make(cursor: project.cursor, sequence: sequence, step: project.step, perRepetition: project.tapPerRepetition) else { return }
         let info = LiveActivityState.info(projectID: project.id, chart: chart, sequence: sequence, title: activityTitle(for: project))
         await liveActivity.start(projectID: project.id, info: info, state: state)
     }
