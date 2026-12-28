@@ -125,6 +125,13 @@ import Testing
         #expect(!plain.counting && plain.stitch == 0)
     }
 
+    /// #279: the lock screen counts a short run when the project's step does.
+    @Test func aShortRunCountsOnTheLockScreenWhenTheStepIsSmaller() throws {
+        let cursor = Cursor(row: 5, run: 1)   // 8 G
+        #expect(try #require(LiveActivityState.make(cursor: cursor, sequence: Self.craighSeq, step: .five)).counting)
+        #expect(try !#require(LiveActivityState.make(cursor: cursor, sequence: Self.craighSeq, step: .ten)).counting)
+    }
+
     @Test func boundaryCarriesTheNextRowsFirstRun() throws {
         let runs = Self.craighSeq.pass(at: 42)!.runs.count
         let s = try #require(LiveActivityState.make(cursor: Cursor(row: 42, run: runs), sequence: Self.craighSeq))

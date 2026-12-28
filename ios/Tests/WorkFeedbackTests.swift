@@ -37,7 +37,7 @@ import GraphghanCore
     @Test func roundsKeepTheRowHapticOnTheNewRow() throws {
         let rounds = try WorkSequence(chart: Chart.load(TestFixtures.data("minimal-rounds.chart.json")))
         let last = rounds.passes[0].runs.count - 1
-        let step = WorkEngine.apply(.advance, to: Cursor(row: 1, run: last), in: rounds)!
+        let step = WorkEngine.apply(.advance, to: Cursor(row: 1, run: last), in: rounds, step: .wholeRun)!
         #expect(step.startedNewRow && WorkFeedbackRule.feedback(for: step, in: rounds) == .row)
     }
 

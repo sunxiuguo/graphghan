@@ -2,7 +2,7 @@ public enum EventKind: String, Codable, Sendable {
     case advance, back, jump
 }
 
-/// How many cells one tap counts inside a fill (spec §3 decision 4). Raw values are what
+/// How many cells one tap counts in a run (spec §3 decision 4, and #279). Raw values are what
 /// `Project.countStep` stores; `wholeRun` is 0 so the default 10 is a real step.
 public enum CountStep: Int, Codable, Sendable, CaseIterable {
     case one = 1, five = 5, ten = 10, twenty = 20, wholeRun = 0
@@ -25,7 +25,7 @@ public struct WorkStep: Equatable, Sendable {
     /// The step landed on a boundary position: the row is worked and the turn is next.
     public let atBoundary: Bool
     /// Runs the step walked past: 1 for an ordinary run, the unit's period for a repetition (#81),
-    /// 0 for a counting step inside a fill, a turn, or a jump. The event log does not carry it (an
+    /// 0 for a counting step inside a run, a turn, or a jump. The event log does not carry it (an
     /// event records the cursor after the action, and every derived number comes from cursors);
     /// haptics and the screens read it.
     public let runsWalked: Int
@@ -42,10 +42,17 @@ public enum WorkEngine {
         return cursor.row == seq.passes.count && cursor.run == last.runs.count
     }
 
-    /// The run under the cursor is a fill segment, so taps count cells rather than runs.
-    public static func isCounting(_ cursor: Cursor, in seq: WorkSequence) -> Bool {
+    /// Taps count cells in the run under the cursor, rather than finishing it: always in a fill, and
+    /// in any other run the step is smaller than (#279), or that is already counted part-way, which
+    /// a step raised mid-run leaves behind. Never in a repeat, whose tap has its own setting (#81).
+    public static func isCounting(_ cursor: Cursor, in seq: WorkSequence, step: CountStep = .default) -> Bool {
         guard let pass = seq.pass(at: cursor.row), cursor.run < pass.runs.count else { return false }
-        return Segments.segment(containing: cursor.run, in: pass)?.kind == .fill
+        let run = pass.runs[cursor.run]
+        switch Segments.segment(containing: cursor.run, in: pass)?.kind {
+        case .fill: return true
+        case .braid, .run: return cursor.stitch > 0 || stride(step, for: run) < run.count
+        case .repeat, nil: return false
+        }
     }
 
     /// Cells per tap for `run`: the step, or the whole run.
@@ -61,11 +68,12 @@ public enum WorkEngine {
     }
 
     /// The cursor Back lands on when it re-enters `runIndex` of `pass` from the run after it: the
-    /// fill's last step boundary, so advance and back walk the same stitches; stitch 0 elsewhere.
+    /// run's last step boundary, so advance and back walk the same stitches. That is stitch 0 where
+    /// the step covers the run, and in a repeat, which the step never splits.
     private static func landing(row: Int, runIndex: Int, in seq: WorkSequence, step: CountStep) -> Cursor {
         let pass = seq.passes[row - 1]
         let run = pass.runs[runIndex]
-        guard Segments.segment(containing: runIndex, in: pass)?.kind == .fill else { return Cursor(row: row, run: runIndex) }
+        guard Segments.segment(containing: runIndex, in: pass)?.kind != .repeat else { return Cursor(row: row, run: runIndex) }
         let s = stride(step, for: run)
         let last = run.count - (run.count % s)
         return Cursor(row: row, run: runIndex, stitch: max(0, last < run.count ? last : run.count - s))
@@ -90,7 +98,7 @@ public enum WorkEngine {
             let pass = seq.passes[cursor.row - 1]
             let runs = pass.runs.count
             if cursor.run < runs {
-                if isCounting(cursor, in: seq) {
+                if isCounting(cursor, in: seq, step: step) {
                     let next = cursor.stitch + tapCount(step, from: cursor.stitch, in: pass.runs[cursor.run])
                     if next < pass.runs[cursor.run].count {
                         return WorkStep(cursor: Cursor(row: cursor.row, run: cursor.run, stitch: next), kind: .advance, startedNewRow: false, finished: false, runsWalked: 0)
@@ -139,7 +147,7 @@ public enum WorkEngine {
         case .jump(let row, let run, let stitch):
             guard let pass = seq.pass(at: row), run >= 0, run < pass.runs.count, stitch >= 0, stitch < pass.runs[run].count else { return nil }
             var target = Cursor(row: row, run: run)
-            if Segments.segment(containing: run, in: pass)?.kind == .fill {
+            if Segments.segment(containing: run, in: pass)?.kind != .repeat {
                 let s = stride(step, for: pass.runs[run])
                 target.stitch = stitch - (stitch % s)
             }

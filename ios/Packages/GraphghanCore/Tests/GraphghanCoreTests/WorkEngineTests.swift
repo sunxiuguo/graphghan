@@ -3,7 +3,8 @@ import Testing
 
 @Suite struct WorkEngineTests {
     // 12 passes (rows, so every pass but the last has a boundary step); rows 1,2,11,12 have one run of 14;
-    // rows 3-10 have 2A 10B 2A. No run reaches 20, so nothing counts.
+    // rows 3-10 have 2A 10B 2A. No run reaches 20, so with one tap per run nothing counts; the
+    // default ten splits the 14s (#279).
     static let seq = try! WorkSequence(chart: Chart.load(Fixtures.data("minimal-rows.chart.json")))
     // Craigh na Dun row 42 (ltr): run 10 is 117 C, a fill.
     static let craigh = try! WorkSequence(chart: Chart.load(Fixtures.data("craigh-na-dun.chart.json")))
@@ -19,18 +20,19 @@ import Testing
         #expect(toBoundary == WorkStep(cursor: Cursor(row: 3, run: 3), kind: .advance, startedNewRow: false, finished: false, atBoundary: true))
         let turned = WorkEngine.apply(.advance, to: Cursor(row: 3, run: 3), in: Self.seq)
         #expect(turned == WorkStep(cursor: Cursor(row: 4, run: 0), kind: .advance, startedNewRow: true, finished: false, runsWalked: 0))
-        #expect(WorkEngine.apply(.advance, to: .start, in: Self.seq)?.cursor == Cursor(row: 1, run: 1))
+        #expect(WorkEngine.apply(.advance, to: .start, in: Self.seq, step: .wholeRun)?.cursor == Cursor(row: 1, run: 1))
+        #expect(WorkEngine.apply(.advance, to: .start, in: Self.seq)?.cursor == Cursor(row: 1, run: 0, stitch: 10))   // the default ten, of 14
     }
 
     @Test func roundsHaveNoBoundaryStep() throws {
         let rounds = try WorkSequence(chart: Chart.load(Fixtures.data("minimal-rounds.chart.json")))
         let last = rounds.passes[0].runs.count - 1
-        #expect(WorkEngine.apply(.advance, to: Cursor(row: 1, run: last), in: rounds)?.cursor == Cursor(row: 2, run: 0))
+        #expect(WorkEngine.apply(.advance, to: Cursor(row: 1, run: last), in: rounds, step: .wholeRun)?.cursor == Cursor(row: 2, run: 0))
     }
 
     @Test func advanceAtTheEndFinishes() {
         let last = Cursor(row: 12, run: 0)
-        let step = WorkEngine.apply(.advance, to: last, in: Self.seq)
+        let step = WorkEngine.apply(.advance, to: last, in: Self.seq, step: .wholeRun)
         #expect(step == WorkStep(cursor: Cursor(row: 12, run: 1), kind: .advance, startedNewRow: false, finished: true))
         #expect(WorkEngine.isFinished(Cursor(row: 12, run: 1), in: Self.seq))
         #expect(WorkEngine.apply(.advance, to: Cursor(row: 12, run: 1), in: Self.seq) == nil)
@@ -43,7 +45,7 @@ import Testing
         #expect(step == WorkStep(cursor: Cursor(row: 3, run: 3), kind: .back, startedNewRow: false, finished: false, atBoundary: true, runsWalked: 0))
         // and from the boundary to the row's last run
         #expect(WorkEngine.apply(.back, to: Cursor(row: 3, run: 3), in: Self.seq)?.cursor == Cursor(row: 3, run: 2))
-        #expect(WorkEngine.apply(.back, to: Cursor(row: 12, run: 1), in: Self.seq)?.cursor == Cursor(row: 12, run: 0))
+        #expect(WorkEngine.apply(.back, to: Cursor(row: 12, run: 1), in: Self.seq, step: .wholeRun)?.cursor == Cursor(row: 12, run: 0))
     }
 
     @Test func backAtTheStartIsNoOp() {
@@ -57,7 +59,7 @@ import Testing
         #expect(WorkEngine.apply(.jump(row: 3, run: 2), to: Cursor(row: 3, run: 0), in: Self.seq)
             == WorkStep(cursor: Cursor(row: 3, run: 2), kind: .jump, startedNewRow: false, finished: false, runsWalked: 0))
         #expect(WorkEngine.apply(.jump(row: 3, run: 3), to: .start, in: Self.seq) == nil)  // the boundary is reached only by advancing
-        // a stitch offset on a run that is not a fill is ignored
+        // a stitch offset in a run the step covers rounds down to its start
         #expect(WorkEngine.apply(.jump(row: 3, run: 1, stitch: 4), to: .start, in: Self.seq)?.cursor == Cursor(row: 3, run: 1))
     }
 
@@ -111,6 +113,71 @@ import Testing
         #expect(WorkEngine.apply(.jump(row: 42, run: 10, stitch: 47), to: .start, in: Self.craigh, step: .ten)?.cursor == Cursor(row: 42, run: 10, stitch: 40))
         #expect(WorkEngine.apply(.jump(row: 42, run: 10, stitch: 47), to: .start, in: Self.craigh, step: .wholeRun)?.cursor == Self.fill)
         #expect(WorkEngine.apply(.jump(row: 42, run: 10, stitch: 117), to: .start, in: Self.craigh) == nil)
+    }
+
+    // MARK: the step in runs too short to be a fill (#279)
+
+    // Craigh na Dun Row 5 (rtl): 4Y 8G 2Y 2G, then `3Y 4G` x22. Run 1 is the tester's run.
+    static let eight = Cursor(row: 5, run: 1)
+
+    @Test func aShortRunCountsByAStepSmallerThanIt() {
+        #expect(Self.craigh.pass(at: 5)!.runs[1].count == 8)
+        #expect(WorkEngine.isCounting(Self.eight, in: Self.craigh, step: .five))
+        let first = WorkEngine.apply(.advance, to: Self.eight, in: Self.craigh, step: .five)
+        #expect(first == WorkStep(cursor: Cursor(row: 5, run: 1, stitch: 5), kind: .advance, startedNewRow: false, finished: false, runsWalked: 0))
+        #expect(WorkEngine.apply(.advance, to: first!.cursor, in: Self.craigh, step: .five)?.cursor == Cursor(row: 5, run: 2))
+    }
+
+    /// One tap finishes a run the step already covers, so nothing counts there.
+    @Test func aRunTheStepCoversIsOneTap() {
+        for step in [CountStep.ten, .twenty, .wholeRun] {
+            #expect(!WorkEngine.isCounting(Self.eight, in: Self.craigh, step: step))
+            #expect(WorkEngine.apply(.advance, to: Self.eight, in: Self.craigh, step: step)?.cursor == Cursor(row: 5, run: 2))
+        }
+        #expect(!WorkEngine.isCounting(Cursor(row: 5, run: 0), in: Self.craigh, step: .five))   // 4 Y
+    }
+
+    @Test func everyStitchCountsInTheBorderBraidToo() {
+        #expect(WorkEngine.apply(.advance, to: Cursor(row: 42, run: 2), in: Self.craigh, step: .one)?.cursor == Cursor(row: 42, run: 2, stitch: 1))
+    }
+
+    /// A repeat's tap has its own setting (#81), so the step never splits it.
+    @Test(arguments: CountStep.allCases) func aRepeatIsNeverCountedByTheStep(_ step: CountStep) {
+        let start = Cursor(row: 179, run: 8)   // 5Y 2G x22
+        #expect(!WorkEngine.isCounting(start, in: Self.craigh, step: step))
+        #expect(WorkEngine.apply(.advance, to: start, in: Self.craigh, step: step)?.cursor == Cursor(row: 179, run: 10))
+        #expect(WorkEngine.apply(.advance, to: start, in: Self.craigh, step: step, perRepetition: false)?.cursor == Cursor(row: 179, run: 9))
+        #expect(WorkEngine.apply(.jump(row: 179, run: 8, stitch: 3), to: .start, in: Self.craigh, step: step)?.cursor == start)
+    }
+
+    /// A larger step chosen part-way through a short run finishes it from where the cursor is.
+    @Test func aLargerStepChosenPartWayFinishesTheRun() {
+        let five = Cursor(row: 5, run: 1, stitch: 5)
+        for step in [CountStep.ten, .wholeRun] {
+            #expect(WorkEngine.isCounting(five, in: Self.craigh, step: step))
+            #expect(WorkEngine.apply(.advance, to: five, in: Self.craigh, step: step)?.cursor == Cursor(row: 5, run: 2))
+            #expect(WorkEngine.apply(.back, to: five, in: Self.craigh, step: step)?.cursor == Self.eight)
+        }
+    }
+
+    @Test func jumpIntoAShortRunRoundsDownToTheStep() {
+        func landed(_ step: CountStep) -> Cursor? { WorkEngine.apply(.jump(row: 5, run: 1, stitch: 6), to: .start, in: Self.craigh, step: step)?.cursor }
+        #expect(landed(.one) == Cursor(row: 5, run: 1, stitch: 6) && landed(.five) == Cursor(row: 5, run: 1, stitch: 5))
+        #expect(landed(.ten) == Self.eight && landed(.wholeRun) == Self.eight)
+    }
+
+    /// Over whole rows of every kind of segment, each tap moves on and Back retraces it.
+    @Test(arguments: CountStep.allCases) func backRetracesEveryTapOfARow(_ step: CountStep) {
+        for row in [5, 42, 178] {
+            var path = [Cursor(row: row, run: 0)]
+            while let s = WorkEngine.apply(.advance, to: path.last!, in: Self.craigh, step: step), !s.startedNewRow { path.append(s.cursor) }
+            #expect(path.last == Cursor(row: row, run: Self.craigh.pass(at: row)!.runs.count))
+            var back = path.last!
+            for expected in path.dropLast().reversed() {
+                back = WorkEngine.apply(.back, to: back, in: Self.craigh, step: step)!.cursor
+                #expect(back == expected)
+            }
+        }
     }
 
     // MARK: repeats (#81)

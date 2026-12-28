@@ -65,7 +65,8 @@ around that. The field becomes the chart itself at stitch scale.
    does not. One tap is still one run, except inside a fill (4).
 4. **Long fills count by tens.** A tap inside a fill segment advances ten stitches, the big number
    counts up, and the ring on the chart fills in. The step is per project, default 10, choosable
-   from 1, 5, 10, 20, or the whole run. Back undoes one step.
+   from 1, 5, 10, 20, or the whole run. Back undoes one step. Widened on 2026-12-27 (#279): the
+   step counts in any run longer than it, not only a fill; a repeat keeps its own tap unit (#81).
 5. **The turn is a step.** After the last run of a row the cursor sits at the turn; the panel says
    what the chart knows ("Ch 1, turn", the side, where the next row starts) and one tap turns.
 6. **"Done" is gone as a word.** The count leads; the surface responds to touch; the capsule shows
@@ -132,7 +133,10 @@ public struct Cursor { var row: Int; var run: Int; var stitch: Int = 0 }
 
 - Inside a fill segment with step `s`: `stitch += s`, clamped so that reaching or passing the run's
   count moves to the next run at `stitch` 0 (the last step takes the remainder). Outside a fill,
-  or with step "whole run", one advance is one run, as today.
+  or with step "whole run", one advance is one run, as today. Since #279 the same counting applies
+  to a plain or braid run longer than `s`, and to one already counted part-way when the step is
+  raised; Back and jump round to the step there too. A run of `s` or fewer is still one tap, and a
+  repeat is never split by the step.
 - From the last run of a row (or from its final step): to the boundary position when the row
   has a boundary step (4.4); otherwise straight to the next row's first run, as today.
 - From the boundary position: to the next row's first run, `startedNewRow: true`.

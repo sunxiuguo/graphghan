@@ -62,7 +62,7 @@ struct RunPanel: View {
 
     private var nextText: String { Self.nextText(info: info, state: state) }
 
-    /// The panel's count: `stitch of count` inside a fill, else the run's count; empty when there is none.
+    /// The panel's count: `stitch of count` while taps count cells, else the run's count; empty when there is none.
     static func countText(state: WorkActivityState) -> String {
         guard let count = state.currentCount else { return "" }
         return state.counting ? "\(state.stitch) of \(count)" : "\(count)"

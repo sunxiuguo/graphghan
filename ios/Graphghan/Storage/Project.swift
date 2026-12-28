@@ -20,7 +20,7 @@ final class Project {
     /// Cells of the current run already worked (spec §4.2). Added after build 5; the default is
     /// what makes this a lightweight migration.
     var cursorStitch: Int = 0
-    /// `CountStep.rawValue`: how many cells a tap counts inside a fill. App state, never exported.
+    /// `CountStep.rawValue`: how many cells a tap counts in a run longer than it. App state, never exported.
     var countStep: Int = CountStep.default.rawValue
     /// Inside a repeat segment a tap is one repetition, not one run (#81). App state, never exported;
     /// the default is what makes this a lightweight migration.
