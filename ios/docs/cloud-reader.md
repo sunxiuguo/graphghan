@@ -37,30 +37,33 @@ Then, from `ios/`:
     Scripts/cloud-reader.sh measure ~/graphghan-breadth
 
 `check` is the one that says whether the access works. The first run on the MacBook, on 2026-12-26,
-stopped at signing:
+stopped at signing, because the capability was not on for the test app's App ID:
 
     Entitlement com.apple.developer.private-cloud-compute not found and could not be included in profile.
 
 Xcode adds "This likely is not a valid entitlement", but the name is the one Apple documents.
-The likely cause is that Apple assigns a managed capability to the account, and it still has to be
-turned on for each App ID. In the developer portal,
+Apple assigns a managed capability to the account, and it still has to be turned on for each App ID.
+It is on for this one since 2026-12-27, and `check` passes. If the error comes back: in the developer portal,
 under Identifiers, open `com.tylervick.graphghan.cloudreader`, or register it as an explicit App ID
 if it is not there. Under Capabilities, turn on "Access to models on Private Cloud Compute" (the name
 in Apple's approval mail), save, and run `check` again.
 
 `measure` sends one page per request. Apple limits requests per person per day and does not publish the
 number. When the limit is reached the script stops, keeps every pattern it has finished, and the
-same command carries on from there the next day. `measure <work> row` sends one row per request instead,
-which is hundreds of requests, so leave it until the page run has a number.
+same command carries on from there the next day. `measure <work> row` sends one row per request, or
+several for a long row: about 2,750 for the whole set. On 2026-12-27 Apple refused the run after some
+320, and the finished patterns had scored lower than in page mode, so there is little reason to use it.
 
 To read a pattern again, delete its `.json` from `<work>/cloud-page/`.
 
 ## What to compare it with
 
-| set | on-device model | where from |
-|---|---|---|
-| the 19 fetched patterns | 703 of 789 rows | import spec §9.2, less the three patterns below |
-| Craigh na Dun | 177 of 184 rows | import spec §9 |
+| set | on-device model | cloud model, 2026-12-27 | on-device figure from |
+|---|---|---|---|
+| the 19 fetched patterns | 703 of 789 rows | 693 | import spec §9.2, less the three patterns below |
+| Craigh na Dun | 177 of 184 rows | 121 | import spec §9 |
+
+Import stays with the on-device model; the import spec's §9 has the comparison.
 
 The spec's total, 815 of 903, also counts three patterns that are not in git: the Spotted Horse
 blanket (its truth file is in `fixtures/import/real/` on the mini) and two Ravelry PDFs. They show

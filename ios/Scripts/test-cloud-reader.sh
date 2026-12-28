@@ -33,6 +33,8 @@ mkdir "$STUB_DIR"
 GOOD='{"written_rows":[{"row":1,"runs":[["A",8],["B",14],["A",8]]},{"row":2,"runs":[["B",10],["A",10],["B",10]]}]}'
 QUOTA='{"written_rows":[{"row":0,"runs":[],"error":"quotaLimitReached(FoundationModels.Context())"}]}'
 FRONT='{"uncertain":["page 1 of the front matter: the on-device model is busy"],"written_rows":[{"row":1,"runs":[["A",8]]}]}'
+# What the framework really said on the MacBook (2026-12-27), once a run had made some 320 requests.
+REACHED='{"written_rows":[{"row":1,"runs":[["A",8]]},{"row":0,"runs":[],"error":"Usage quota reached (userDeviceRateLimit)"}]}'
 OTHER='{"written_rows":[{"row":0,"runs":[],"error":"exceededContextWindowSize"}]}'
 answer() { printf '%s' "$2" > "$STUB_DIR/$1.json"; }
 run() { PATH="$TMP/bin:$PATH" CLOUD_READER_BIN="$TMP/reader" "$HERE/cloud-reader.sh" "$@" 2>&1; }
@@ -60,6 +62,12 @@ grep -q 'turned tc-hearts away: quotaLimitReached' <<<"$out" || fail "the refusa
 [ -s "$W/cloud-page/tc-daisy.json" ] || fail "the pattern read before the refusal should be kept"
 [ ! -e "$W/cloud-page/tc-hearts.json" ] || fail "a refused pattern must not be kept as a result"
 pass "the daily limit stops the run and keeps what was read"
+
+answer tc-hearts "$REACHED"
+if out="$(run measure "$W")"; then fail "a quota reached partway through a pattern should stop the run: $out"; fi
+grep -q 'turned tc-hearts away: Usage quota reached' <<<"$out" || fail "the refusal should be named: $out"
+[ ! -e "$W/cloud-page/tc-hearts.json" ] || fail "a pattern refused partway must not be kept as a result"
+pass "a quota reached partway through a pattern stops the run too"
 
 answer tc-hearts "$FRONT"
 if out="$(run measure "$W")"; then fail "a busy front-matter read should stop the run: $out"; fi

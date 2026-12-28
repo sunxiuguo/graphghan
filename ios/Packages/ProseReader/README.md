@@ -58,9 +58,9 @@ development identity (`codesign --force --sign "Apple Development" --options run
     access to the managed entitlement, sign into your Developer account and complete the
     entitlement request form. https://developer.apple.com/contact/request/private-cloud-compute/
 
-So the cloud model is gated by a request to Apple, not by signing. Once the entitlement is granted
-to the team, add it to a provisioning profile for a small macOS app target that wraps
-`ProseReaderKit` (a bare SwiftPM tool carries no profile) and run `--model cloud --batch page`.
+So the cloud model is gated by a request to Apple, not by signing. The team has had the entitlement
+since 2026-12-13. A bare SwiftPM tool carries no profile, so `ios/Scripts/cloud-reader.sh` wraps this
+one in a small signed Mac app (`ios/docs/cloud-reader.md`). It read fewer rows than the on-device model.
 
 If the Mac has no development identity in its keychain, a build of any automatically signed
 target with `xcodebuild -allowProvisioningUpdates` creates one through the signed-in Xcode account.

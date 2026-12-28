@@ -29,6 +29,12 @@ import Testing
             })
     }
 
+    /// Prewarming a cloud session costs a request that the row then waits five minutes for (#200).
+    @Test func onlyTheOnDeviceModelIsPrewarmed() {
+        #expect(ReaderModel.onDevice.prewarms)
+        #expect(!ReaderModel.cloud.prewarms)
+    }
+
     @Test func oneSessionAnswersManyRequestsAndIsTurnedOverBeforeItFills() async throws {
         var session = holder(waits: Waits())
         var sessions: [Int] = []

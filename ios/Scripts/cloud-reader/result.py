@@ -9,9 +9,12 @@ import json
 import re
 import sys
 
-# The daily limit, a rate limit (ProseReader reports that one as "the on-device model is busy",
-# whichever model it asked), or no connection: run again later, and do not score what came back.
-REFUSED = re.compile(r"quota ?limit|rate ?limited|model is busy|network|not connected|offline", re.I)
+# The usage limit ("quotaLimitReached", or "Usage quota reached (userDeviceRateLimit)"), a rate limit
+# (ProseReader reports that one as "the on-device model is busy", whichever model it asked), or no
+# connection: run again later, and do not score what came back.
+REFUSED = re.compile(
+    r"quota ?(?:limit|reached)|rate ?limit|model is busy|network|not connected|offline", re.I
+)
 
 # The rows of the page `cloud-reader.sh check` writes, as stitch counts.
 CHECK = {1: [8, 14, 8], 2: [10, 10, 10]}

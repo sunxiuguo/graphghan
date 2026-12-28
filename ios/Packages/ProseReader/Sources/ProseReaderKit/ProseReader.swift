@@ -7,6 +7,11 @@ import FoundationModels
 public enum ReaderModel: String, Sendable {
     case onDevice = "ondevice"
     case cloud = "cloud"
+
+    /// Whether a new session is prewarmed before its first request. On the device that only loads
+    /// the model. In the cloud it is a request of its own, which the real one waits behind: with the
+    /// row instructions, 294 seconds against 1.4 without it (#200).
+    var prewarms: Bool { self == .onDevice }
 }
 
 /// How the rows are handed to the model: one row per prompt (what the 4k on-device window can
@@ -236,7 +241,7 @@ public struct ProseReader: Sendable {
         // request, which is what the breadth measurements were taken with.
         var holder = ReaderSession<LanguageModelSession>(
             reuse: options.reuseSession, isBusy: Self.isBusy, isContextFull: Self.isContextFull,
-            prepare: { $0.prewarm() },  // Apple's guidance: warm a session you are about to use
+            prepare: { if model.prewarms { $0.prewarm() } },  // Apple's guidance: warm a session you are about to use
             make: { makeSession(instructions: rowInstructionsInUse) })
         for (index, text) in pages.enumerated() {
             let pageNo = index + 1
@@ -380,7 +385,7 @@ public struct ProseReader: Sendable {
         var unread: [String] = []
         var holder = ReaderSession<LanguageModelSession>(
             reuse: true, isBusy: Self.isBusy, isContextFull: Self.isContextFull,
-            prepare: { $0.prewarm() },
+            prepare: { if model.prewarms { $0.prewarm() } },
             make: { makeSession(instructions: Self.frontInstructions) })
         for (index, text) in pages.prefix(3).enumerated() where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             var answer: FrontOut? = nil
