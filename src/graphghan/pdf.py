@@ -141,10 +141,13 @@ def _cover(w: _Writer, doc: dict, a, rgb) -> None:
     w.text(" - ".join(m for m in meta if m), BODY, 9)
     w.space(8)
 
-    img = preview_image(a, rgb, cw=4)
+    # Use square source pixels and apply the chart's exact gauge in PDF space,
+    # rather than rounding a row height in pixels using the mutable working gauge.
+    img = preview_image(a, rgb, cw=4, ch=4)
+    fabric_height = img.height * float(g["stitches"]) / float(g["rows"])
     max_w, max_h = PAGE_W - 2 * MARGIN, 250.0
-    scale = min(max_w / img.width, max_h / img.height)
-    iw, ih = img.width * scale, img.height * scale
+    scale = min(max_w / img.width, max_h / fabric_height)
+    iw, ih = img.width * scale, fabric_height * scale
     w.need(ih + 10)
     c.drawImage(ImageReader(img), MARGIN, w.y - ih, width=iw, height=ih)
     w.space(ih + 10)

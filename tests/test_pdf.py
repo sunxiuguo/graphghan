@@ -6,6 +6,7 @@ import numpy as np
 import pypdfium2 as pdfium
 import pytest
 
+from graphghan import grid as gr
 from graphghan import pdf as pdfx
 from graphghan.export import decode_rows
 from graphghan.pdf import DIRECTION, to_pdf
@@ -49,6 +50,30 @@ def test_cover_carries_the_pattern_metadata(craigh):
     assert "Gauge: 14 sts and 16 rows = 4 in (single crochet, US terms)" in cover
     assert "Finished size: 54 x 46 in" in cover and "Stitches: 34,776" in cover
     assert "Foundation: chain 190, first stitch in chain 2 from the hook, in Gold (Y)" in cover
+
+
+@pytest.mark.parametrize("stitches,rows", [(13, 10), (14, 16), (4, 4)])
+def test_cover_uses_chart_gauge_without_global_state(stitches, rows):
+    doc = load("minimal-rows")
+    doc["gauge"].update(stitches=stitches, rows=rows)
+    original = gr.current_gauge()
+    try:
+        gr.set_gauge((4, 4))
+        first = to_pdf(doc)
+        gr.set_gauge((2, 5))
+        second = to_pdf(doc)
+    finally:
+        gr.set_gauge(original)
+    expected = doc["chart"]["height"] / doc["chart"]["width"] * stitches / rows
+    for data in (first, second):
+        pdf = pdfium.PdfDocument(data)
+        images = list(pdf[0].get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE]))
+        assert len(images) == 1
+        left, bottom, right, top = images[0].get_bounds()
+        assert (top - bottom) / (right - left) == pytest.approx(expected, rel=1e-5)
+        assert right - left <= pdfx.PAGE_W - 2 * pdfx.MARGIN + 1e-4
+        assert top - bottom <= 250.0 + 1e-4
+    assert first == second
 
 
 def test_key_rows_parse_off_the_hex(craigh):
